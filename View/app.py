@@ -1,7 +1,9 @@
 """Flet interface for the Cortamato school athletics app."""
 
 import asyncio
+import calendar
 import logging
+import math
 from datetime import date, time, timedelta
 from collections.abc import Callable
 from io import BytesIO
@@ -9,6 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import flet as ft
+import flet.canvas as cv
 import flet_video as ftv
 from PIL import Image, ImageOps
 
@@ -25,6 +28,7 @@ from Controllers.demo_controllers import (
 )
 from Controllers.provas_controller import ProvasController
 from Model.auth import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, is_valid_email
+from Model.competition_records import Inscricao
 from Model.provas import Prova
 from View.alunos_turmas_view import build_alunos_turmas_view
 from View.competition_records_view import (
@@ -1093,7 +1097,12 @@ def create_app(page: ft.Page) -> None:
                         control.color = next_palette[palette_key]
                         break
             elif isinstance(control, ft.Container):
-                for palette_key in ("surface", "sidebar", "selected"):
+                for palette_key in (
+                    "surface",
+                    "sidebar",
+                    "selected",
+                    "primary",
+                ):
                     if control.bgcolor in (
                         LIGHT_PALETTE[palette_key],
                         DARK_PALETTE[palette_key],
@@ -1963,6 +1972,7 @@ def create_app(page: ft.Page) -> None:
             return dashboard_error(str(exc))
 
         palette = DARK_PALETTE if dark_theme_active else LIGHT_PALETTE
+        is_narrow = (page.width or page.window.width or 1440) < 900
         today = date.today()
         upcoming_provas = sorted(
             (prova for prova in provas if prova.data >= today),
@@ -1981,70 +1991,189 @@ def create_app(page: ft.Page) -> None:
             else 0
         )
 
-        def metric_card(
-            title: str,
+        def overline(text: str) -> ft.Text:
+            return ft.Text(
+                text,
+                style=ft.TextStyle(
+                    size=11,
+                    weight=ft.FontWeight.W_600,
+                    letter_spacing=1.2,
+                ),
+                color=palette["muted"],
+            )
+
+        if next_prova is not None:
+            days_until = (next_prova.data - today).days
+            countdown = (
+                "Hoje"
+                if days_until == 0
+                else "Amanhã"
+                if days_until == 1
+                else f"Faltam {days_until} dias"
+            )
+            calendar_icon = ft.Icon(
+                ft.Icons.CALENDAR_MONTH,
+                size=26,
+                color=palette["muted"],
+            )
+            calendar_button = ft.Container(
+                content=calendar_icon,
+                padding=3,
+                border_radius=8,
+                animate=ft.Animation(160, ft.AnimationCurve.EASE_OUT),
+                on_click=lambda _event: open_prova_calendar(next_prova),
+                tooltip="Ver no calendário",
+            )
+
+            def handle_calendar_hover(event: ft.Event[ft.Container]) -> None:
+                hovering = bool(event.data)
+                calendar_button.bgcolor = (
+                    ft.Colors.with_opacity(0.12, palette["primary"])
+                    if hovering
+                    else None
+                )
+                calendar_icon.color = (
+                    palette["primary"] if hovering else palette["muted"]
+                )
+                calendar_button.update()
+
+            calendar_button.on_hover = handle_calendar_hover
+
+            hero_left = ft.Column(
+                [
+                    overline("PRÓXIMA PROVA"),
+                    ft.Row(
+                        [
+                            calendar_button,
+                            ft.Text(
+                                next_prova.data.strftime("%d/%m/%Y"),
+                                size=34,
+                                weight=ft.FontWeight.W_600,
+                                color=palette["text"],
+                            ),
+                        ],
+                        spacing=8,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        tight=True,
+                    ),
+                    ft.Text(
+                        f"{next_prova.escola} · {next_prova.concelho}",
+                        size=14,
+                        color=palette["text"],
+                    ),
+                    ft.Text(
+                        f"{format_hora(next_prova.horainicio)}–"
+                        f"{format_hora(next_prova.horafinal)} · {countdown}",
+                        size=13,
+                        color=palette["muted"],
+                    ),
+                ],
+                spacing=4,
+                tight=True,
+                expand=not is_narrow,
+            )
+            hero_right = ft.Column(
+                [
+                    overline("INSCRITOS"),
+                    ft.Text(
+                        str(next_prova_inscritos),
+                        size=32,
+                        weight=ft.FontWeight.W_600,
+                        color=palette["text"],
+                    ),
+                    ft.TextButton(
+                        content="Gerir inscrições",
+                        on_click=lambda _event: show_section("registrations"),
+                    ),
+                ],
+                spacing=0,
+                tight=True,
+                horizontal_alignment=(
+                    ft.CrossAxisAlignment.START
+                    if is_narrow
+                    else ft.CrossAxisAlignment.END
+                ),
+            )
+            hero_body: ft.Control
+            if is_narrow:
+                hero_body = ft.Column(
+                    [hero_left, hero_right],
+                    spacing=16,
+                    tight=True,
+                )
+            else:
+                hero_body = ft.Row(
+                    [hero_left, hero_right],
+                    spacing=24,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                )
+            hero = panel(hero_body, padding=24)
+        else:
+            hero = panel(
+                ft.Column(
+                    [
+                        overline("PRÓXIMA PROVA"),
+                        ft.Text(
+                            "Sem provas agendadas",
+                            size=24,
+                            weight=ft.FontWeight.W_600,
+                            color=palette["text"],
+                        ),
+                        ft.Text(
+                            "Crie uma prova para acompanhar aqui o próximo "
+                            "evento.",
+                            size=13,
+                            color=palette["muted"],
+                        ),
+                        ft.TextButton(
+                            content="Ir para Provas",
+                            on_click=lambda _event: show_section("provas"),
+                        ),
+                    ],
+                    spacing=6,
+                    tight=True,
+                ),
+                padding=24,
+            )
+
+        def stat_card(
+            label: str,
             value: str,
-            subtitle: str = "",
-            target_section: str = "overview",
-            icon: str = ft.Icons.INSIGHTS_OUTLINED,
+            subtitle: str,
+            target_section: str,
+            icon: str,
         ) -> ft.Container:
             resting_border = ft.Border.all(1, palette["border"])
-            active_border = ft.Border.all(1, palette["primary"])
-            resting_shadow = ft.BoxShadow(
-                spread_radius=0,
-                blur_radius=0,
-                color="#00000000",
-                offset=ft.Offset(0, 0),
-            )
-            active_shadow = ft.BoxShadow(
-                spread_radius=0,
-                blur_radius=18,
-                color="#22000000",
-                offset=ft.Offset(0, 4),
-            )
-
-            def handle_hover(event: ft.Event[ft.Container]) -> None:
-                hovering = bool(event.data)
-                card.bgcolor = (
-                    palette["selected"] if hovering else palette["surface"]
-                )
-                card.border = active_border if hovering else resting_border
-                card.shadow = active_shadow if hovering else resting_shadow
-                card.update()
-
             card = ft.Container(
                 content=ft.Column(
                     [
                         ft.Row(
                             [
                                 ft.Text(
-                                    title,
-                                    size=13,
-                                    color=palette["metric_label"],
-                                    expand=True,
+                                    label,
+                                    size=12,
+                                    color=palette["muted"],
                                 ),
-                                ft.Container(
-                                    content=ft.Icon(
-                                        icon,
-                                        size=16,
-                                        color=palette["primary"],
-                                    ),
-                                    width=28,
-                                    height=28,
-                                    alignment=ft.Alignment.CENTER,
-                                    bgcolor=palette["selected"],
-                                    border_radius=8,
+                                ft.Container(expand=True),
+                                ft.Icon(
+                                    icon,
+                                    size=16,
+                                    color=palette["muted"],
                                 ),
                             ],
                             vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         ),
                         ft.Text(
                             value,
-                            size=24,
+                            size=26,
                             weight=ft.FontWeight.W_600,
-                            color=TEXT,
+                            color=palette["text"],
                         ),
-                        ft.Text(subtitle, size=12, color=MUTED),
+                        ft.Text(
+                            subtitle,
+                            size=12,
+                            color=palette["muted"],
+                        ),
                     ],
                     spacing=6,
                     tight=True,
@@ -2054,12 +2183,64 @@ def create_app(page: ft.Page) -> None:
                 bgcolor=palette["surface"],
                 border=resting_border,
                 border_radius=12,
-                shadow=resting_shadow,
-                animate=ft.Animation(180, ft.AnimationCurve.EASE_OUT),
-                on_hover=handle_hover,
                 on_click=lambda _event, key=target_section: show_section(key),
             )
+
+            def handle_hover(event: ft.Event[ft.Container]) -> None:
+                card.border = (
+                    ft.Border.all(1, palette["primary"])
+                    if event.data
+                    else resting_border
+                )
+                card.update()
+
+            card.on_hover = handle_hover
             return card
+
+        stat_cards = [
+            stat_card(
+                "Provas futuras",
+                str(len(upcoming_provas)),
+                "agendadas" if upcoming_provas else "sem agendamentos",
+                "provas",
+                ft.Icons.EVENT_AVAILABLE_OUTLINED,
+            ),
+            stat_card(
+                "Alunos",
+                str(len(alunos)),
+                "registados" if alunos else "sem registos",
+                "students",
+                ft.Icons.GROUP_OUTLINED,
+            ),
+            stat_card(
+                "Turmas",
+                str(len(turmas)),
+                "criadas" if turmas else "sem turmas",
+                "students",
+                ft.Icons.CLASS_OUTLINED,
+            ),
+            stat_card(
+                "Inscrições",
+                str(len(inscricoes)),
+                "registadas" if inscricoes else "sem registos",
+                "registrations",
+                ft.Icons.HOW_TO_REG_OUTLINED,
+            ),
+        ]
+        if is_narrow:
+            for card in stat_cards:
+                card.expand = False
+            stats: ft.Control = ft.Column(
+                stat_cards,
+                spacing=12,
+                tight=True,
+            )
+        else:
+            stats = ft.Row(
+                stat_cards,
+                spacing=12,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+            )
 
         def panel_header(
             title: str,
@@ -2070,205 +2251,351 @@ def create_app(page: ft.Page) -> None:
                 [
                     ft.Text(
                         title,
-                        size=17,
+                        size=16,
                         weight=ft.FontWeight.W_600,
-                        color=TEXT,
+                        color=palette["text"],
                     ),
                     ft.Container(expand=True),
                     ft.TextButton(
                         content=action_label,
-                        on_click=lambda _event, key=action_section: show_section(
-                            key
+                        on_click=lambda _event, key=action_section: (
+                            show_section(key)
                         ),
                     ),
                 ],
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             )
 
-        def stat_row(label: str, value: str) -> ft.Row:
-            return ft.Row(
-                [
-                    ft.Text(label, size=13, color=MUTED),
-                    ft.Container(expand=True),
-                    ft.Text(
-                        value,
-                        size=14,
-                        weight=ft.FontWeight.W_600,
-                        color=TEXT,
-                    ),
-                ],
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            )
-
-        metrics = ft.Row(
-            [
-                metric_card(
-                    "Próxima prova",
-                    (
-                        next_prova.data.strftime("%d/%m/%Y")
-                        if next_prova is not None
-                        else "—"
-                    ),
-                    (
-                        f"{next_prova.escola} · {next_prova.concelho}"
-                        if next_prova is not None
-                        else "Sem provas agendadas"
-                    ),
-                    "provas",
-                    icon=ft.Icons.CALENDAR_MONTH_OUTLINED,
-                ),
-                metric_card(
-                    "Alunos inscritos",
-                    str(next_prova_inscritos),
-                    (
-                        "na próxima prova"
-                        if next_prova is not None
-                        else "sem próxima prova"
-                    ),
-                    "registrations",
-                    icon=ft.Icons.HOW_TO_REG_OUTLINED,
-                ),
-                metric_card(
-                    "Provas futuras",
-                    str(len(upcoming_provas)),
-                    "agendadas" if upcoming_provas else "sem agendamentos",
-                    "provas",
-                    icon=ft.Icons.EVENT_AVAILABLE_OUTLINED,
-                ),
-                metric_card(
-                    "Alunos",
-                    str(len(alunos)),
-                    f"em {len(turmas)} turmas" if turmas else "sem turmas",
-                    "students",
-                    icon=ft.Icons.GROUP_OUTLINED,
-                ),
-            ],
-            spacing=12,
-        )
-
         upcoming_rows: list[ft.Control] = []
-        for prova in upcoming_provas[:5]:
+        for index, prova in enumerate(upcoming_provas[:5]):
             inscritos = inscritos_por_prova.get(prova.idprova, 0)
-            upcoming_rows.extend(
-                [
-                    ft.Row(
-                        [
-                            ft.Column(
-                                [
-                                    ft.Text(
-                                        prova.data.strftime("%d/%m/%Y"),
-                                        size=14,
-                                        weight=ft.FontWeight.W_600,
-                                        color=TEXT,
-                                    ),
-                                    ft.Text(
-                                        f"{format_hora(prova.horainicio)}–"
-                                        f"{format_hora(prova.horafinal)}",
-                                        size=12,
-                                        color=MUTED,
-                                    ),
-                                ],
-                                spacing=4,
-                                width=105,
-                            ),
-                            ft.Column(
-                                [
-                                    ft.Text(prova.escola, size=14, color=TEXT),
-                                    ft.Text(
-                                        prova.concelho,
-                                        size=12,
-                                        color=MUTED,
-                                    ),
-                                ],
-                                spacing=4,
-                                expand=True,
-                            ),
-                            ft.Container(
-                                content=ft.Text(
-                                    f"{inscritos} "
-                                    f"{'inscrito' if inscritos == 1 else 'inscritos'}",
+            if index:
+                upcoming_rows.append(
+                    ft.Divider(height=1, color=palette["divider"])
+                )
+            upcoming_rows.append(
+                ft.Row(
+                    [
+                        ft.Column(
+                            [
+                                ft.Text(
+                                    prova.data.strftime("%d/%m/%Y"),
+                                    size=14,
+                                    weight=ft.FontWeight.W_600,
+                                    color=palette["text"],
+                                ),
+                                ft.Text(
+                                    f"{format_hora(prova.horainicio)}–"
+                                    f"{format_hora(prova.horafinal)}",
                                     size=12,
-                                    color=palette["primary"],
+                                    color=palette["muted"],
                                 ),
-                                padding=ft.Padding.symmetric(
-                                    horizontal=10,
-                                    vertical=4,
+                            ],
+                            spacing=2,
+                            width=100,
+                        ),
+                        ft.Column(
+                            [
+                                ft.Text(
+                                    prova.escola,
+                                    size=14,
+                                    color=palette["text"],
                                 ),
-                                bgcolor=palette["selected"],
-                                border_radius=999,
-                            ),
-                        ],
-                        spacing=16,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    ),
-                    ft.Divider(height=1, color=palette["divider"]),
-                ]
+                                ft.Text(
+                                    prova.concelho,
+                                    size=12,
+                                    color=palette["muted"],
+                                ),
+                            ],
+                            spacing=2,
+                            expand=True,
+                        ),
+                        ft.Text(
+                            f"{inscritos} "
+                            f"{'inscrito' if inscritos == 1 else 'inscritos'}",
+                            size=12,
+                            color=palette["muted"],
+                        ),
+                    ],
+                    spacing=16,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                )
             )
-
-        if upcoming_rows:
-            upcoming_rows.pop()
-        else:
+        if not upcoming_rows:
             upcoming_rows.append(
                 ft.Text(
                     "Não existem provas futuras agendadas.",
                     size=13,
-                    color=MUTED,
+                    color=palette["muted"],
                 )
             )
 
         estado_labels = {
             "inscrito": "Inscritos",
             "participante": "Participantes",
-            "nao_inscrito": "Não inscritos",
             "organizacao": "Organização",
         }
-        estado_counts: dict[str, int] = {}
-        for inscricao in inscricoes:
-            estado_counts[inscricao.estado] = (
-                estado_counts.get(inscricao.estado, 0) + 1
+        def estado_label(estado: str) -> str:
+            return estado_labels.get(
+                estado,
+                estado.replace("_", " ").capitalize(),
             )
 
-        inscricao_rows: list[ft.Control] = [
-            stat_row("Total", str(len(inscricoes))),
-        ]
-        ordered_estados = [
-            estado for estado in estado_labels if estado_counts.get(estado)
-        ]
-        ordered_estados.extend(
-            sorted(
-                estado
-                for estado in estado_counts
-                if estado not in estado_labels
+        def estado_summary(
+            selected: list[Inscricao],
+        ) -> tuple[int, list[str], dict[str, int]]:
+            counts: dict[str, int] = {}
+            for inscricao in selected:
+                if inscricao.estado == "nao_inscrito":
+                    continue
+                counts[inscricao.estado] = counts.get(inscricao.estado, 0) + 1
+            ordered = [
+                estado for estado in estado_labels if counts.get(estado)
+            ]
+            ordered.extend(
+                sorted(
+                    estado for estado in counts if estado not in estado_labels
+                )
             )
+            return sum(counts.values()), ordered, counts
+
+        estado_colors = (
+            {
+                "inscrito": "#B3C9E0",
+                "participante": "#91AECB",
+                "organizacao": "#6F90B1",
+            }
+            if dark_theme_active
+            else {
+                "inscrito": "#14253C",
+                "participante": "#2B4B70",
+                "organizacao": "#6A97BA",
+            }
         )
-        for estado in ordered_estados:
-            inscricao_rows.append(
-                stat_row(
-                    estado_labels.get(
-                        estado,
-                        estado.replace("_", " ").capitalize(),
+        fallback_colors = (
+            ["#C9DAEC", "#A5BFD8", "#82A3C2", "#6486A8"]
+            if dark_theme_active
+            else ["#0F1E31", "#3A618A", "#7FA3C4", "#5A7FA3"]
+        )
+        def chart_colors(ordered: list[str]) -> dict[str, str]:
+            colors = dict(estado_colors)
+            for index, estado in enumerate(ordered):
+                if estado not in colors:
+                    colors[estado] = fallback_colors[
+                        index % len(fallback_colors)
+                    ]
+            return colors
+
+        def build_estado_donut(
+            total: int,
+            ordered: list[str],
+            counts: dict[str, int],
+            colors: dict[str, str],
+        ) -> ft.Control:
+            ring_size = 132
+            thickness = 14
+            cutout = ring_size - (thickness + 2) * 2 - thickness
+            start_angle = -math.pi / 2
+            gap = 0.03 if len(ordered) > 1 else 0.0
+            shapes: list[cv.Shape] = []
+            if total <= 0:
+                shapes.append(
+                    cv.Arc(
+                        x=thickness + 2,
+                        y=thickness + 2,
+                        width=ring_size - (thickness + 2) * 2,
+                        height=ring_size - (thickness + 2) * 2,
+                        start_angle=start_angle,
+                        sweep_angle=2 * math.pi,
+                        paint=ft.Paint(
+                            color=palette["selected"],
+                            stroke_width=thickness,
+                            style=ft.PaintingStyle.STROKE,
+                            stroke_cap=ft.StrokeCap.BUTT,
+                            anti_alias=True,
+                        ),
+                    )
+                )
+            else:
+                angle = start_angle
+                for estado in ordered:
+                    fraction = counts[estado] / total
+                    sweep = max(fraction * 2 * math.pi - gap, 0.01)
+                    shapes.append(
+                        cv.Arc(
+                            x=thickness + 2,
+                            y=thickness + 2,
+                            width=ring_size - (thickness + 2) * 2,
+                            height=ring_size - (thickness + 2) * 2,
+                            start_angle=angle,
+                            sweep_angle=sweep,
+                            paint=ft.Paint(
+                                color=colors[estado],
+                                stroke_width=thickness,
+                                style=ft.PaintingStyle.STROKE,
+                                stroke_cap=ft.StrokeCap.BUTT,
+                                anti_alias=True,
+                            ),
+                        )
+                    )
+                    angle += fraction * 2 * math.pi
+            return ft.Stack(
+                [
+                    cv.Canvas(
+                        shapes=shapes,
+                        width=ring_size,
+                        height=ring_size,
                     ),
-                    str(estado_counts[estado]),
-                )
-            )
-        if not inscricoes:
-            inscricao_rows.append(
-                ft.Text(
-                    "Sem inscrições registadas.",
-                    size=13,
-                    color=MUTED,
-                )
+                    ft.Container(
+                        width=cutout,
+                        height=cutout,
+                        border_radius=cutout // 2,
+                        bgcolor=palette["surface"],
+                        alignment=ft.Alignment.CENTER,
+                        content=ft.Column(
+                            [
+                                ft.Text(
+                                    str(total),
+                                    size=22,
+                                    weight=ft.FontWeight.W_600,
+                                    color=palette["text"],
+                                ),
+                                ft.Text(
+                                    "inscrição" if total == 1 else "inscrições",
+                                    size=10,
+                                    color=palette["muted"],
+                                ),
+                            ],
+                            spacing=0,
+                            tight=True,
+                            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        ),
+                    ),
+                ],
+                width=ring_size,
+                height=ring_size,
+                alignment=ft.Alignment.CENTER,
             )
 
-        is_narrow = (page.width or page.window.width or 1440) < 900
-        upcoming_panel = panel(
+        def build_estado_chart(prova_key: str) -> ft.Control:
+            if prova_key and prova_key != "all":
+                selected = [
+                    inscricao
+                    for inscricao in inscricoes
+                    if str(inscricao.idprova) == prova_key
+                ]
+            else:
+                selected = list(inscricoes)
+            total, ordered, counts = estado_summary(selected)
+            for estado in estado_labels:
+                counts.setdefault(estado, 0)
+            ordered = list(estado_labels) + [
+                estado for estado in ordered if estado not in estado_labels
+            ]
+            donut_estados = [estado for estado in ordered if counts[estado]]
+            colors = chart_colors(ordered)
+            legend_rows: list[ft.Control] = []
+            for estado in ordered:
+                legend_rows.append(
+                    ft.Row(
+                        [
+                            ft.Container(
+                                width=8,
+                                height=8,
+                                border_radius=4,
+                                bgcolor=colors[estado],
+                            ),
+                            ft.Text(
+                                estado_label(estado),
+                                size=12,
+                                color=palette["muted"],
+                            ),
+                            ft.Container(expand=True),
+                            ft.Text(
+                                str(counts[estado]),
+                                size=12,
+                                weight=ft.FontWeight.W_600,
+                                color=palette["text"],
+                            ),
+                        ],
+                        spacing=8,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    )
+                )
+            return ft.Row(
+                [
+                    build_estado_donut(
+                        total,
+                        donut_estados,
+                        counts,
+                        colors,
+                    ),
+                    ft.Column(
+                        legend_rows,
+                        spacing=10,
+                        tight=True,
+                        expand=True,
+                    ),
+                ],
+                spacing=20,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+
+        estado_chart_holder = ft.Container(content=build_estado_chart("all"))
+
+        def update_estado_chart(event: ft.Event[ft.Dropdown]) -> None:
+            estado_chart_holder.content = build_estado_chart(
+                str(event.control.value or "all")
+            )
+            estado_chart_holder.update()
+
+        prova_filter = ft.Dropdown(
+            label="Prova",
+            value="all",
+            options=[
+                ft.dropdown.Option(key="all", text="Todas as provas"),
+                *[
+                    ft.dropdown.Option(
+                        key=str(prova.idprova),
+                        text=(
+                            f"{prova.data.strftime('%d/%m/%Y')} · "
+                            f"{prova.escola}"
+                        ),
+                    )
+                    for prova in sorted(
+                        provas,
+                        key=lambda item: (item.data, item.horainicio),
+                    )
+                ],
+            ],
+            dense=True,
+            text_size=12,
+            border_radius=8,
+            on_select=update_estado_chart,
+        )
+
+        estado_panel = panel(
             ft.Column(
                 [
                     panel_header(
-                        "Próximas provas",
-                        "Ver todas",
-                        "provas",
+                        "Inscrições",
+                        "Gerir",
+                        "registrations",
                     ),
+                    estado_chart_holder,
+                    prova_filter,
+                ],
+                spacing=16,
+                tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+            padding=20,
+            width=None if is_narrow else 340,
+        )
+        upcoming_panel = panel(
+            ft.Column(
+                [
+                    panel_header("Próximas provas", "Ver todas", "provas"),
                     *upcoming_rows,
                 ],
                 spacing=12,
@@ -2277,41 +2604,26 @@ def create_app(page: ft.Page) -> None:
             padding=20,
             expand=not is_narrow,
         )
-        estado_panel = panel(
-            ft.Column(
-                [
-                    panel_header(
-                        "Inscrições por estado",
-                        "Gerir",
-                        "registrations",
-                    ),
-                    *inscricao_rows,
-                ],
-                spacing=12,
-                tight=True,
-            ),
-            padding=20,
-            width=None if is_narrow else 330,
-        )
-        panels: ft.Control
-        if is_narrow:
-            panels = ft.Column(
-                [upcoming_panel, estado_panel],
-                spacing=16,
-                tight=True,
-            )
-        else:
-            panels = ft.Row(
-                [upcoming_panel, estado_panel],
-                spacing=16,
-                vertical_alignment=ft.CrossAxisAlignment.START,
-            )
 
-        return ft.Column(
-            [metrics, panels],
-            spacing=16,
-            tight=True,
-        )
+        if is_narrow:
+            panels: ft.Control = ft.Column(
+                [upcoming_panel, estado_panel],
+                spacing=16,
+                tight=True,
+            )
+            layout = [hero, stats, panels]
+        else:
+            layout = [
+                hero,
+                stats,
+                ft.Row(
+                    [upcoming_panel, estado_panel],
+                    spacing=20,
+                    vertical_alignment=ft.CrossAxisAlignment.START,
+                ),
+            ]
+
+        return ft.Column(layout, spacing=20, tight=True)
 
     def show_section(key: str) -> None:
         nonlocal current_section
@@ -2565,6 +2877,99 @@ def create_app(page: ft.Page) -> None:
         page.update()
         if key == "provas":
             load_provas()
+
+    def open_prova_calendar(prova: Prova) -> None:
+        palette = DARK_PALETTE if dark_theme_active else LIGHT_PALETTE
+        month_names = [
+            "janeiro",
+            "fevereiro",
+            "março",
+            "abril",
+            "maio",
+            "junho",
+            "julho",
+            "agosto",
+            "setembro",
+            "outubro",
+            "novembro",
+            "dezembro",
+        ]
+        target = prova.data
+        first_day = target.replace(day=1)
+        days_in_month = calendar.monthrange(target.year, target.month)[1]
+        cell_size = 34
+
+        def blank_cell() -> ft.Container:
+            return ft.Container(width=cell_size, height=cell_size)
+
+        entries: list[ft.Control] = [
+            blank_cell() for _ in range(first_day.weekday())
+        ]
+        for day in range(1, days_in_month + 1):
+            is_target = day == target.day
+            entries.append(
+                ft.Container(
+                    width=cell_size,
+                    height=cell_size,
+                    alignment=ft.Alignment.CENTER,
+                    border_radius=cell_size // 2,
+                    bgcolor=palette["primary"] if is_target else None,
+                    content=ft.Text(
+                        str(day),
+                        size=13,
+                        color=(
+                            ft.Colors.WHITE
+                            if is_target
+                            else palette["text"]
+                        ),
+                        weight=(
+                            ft.FontWeight.W_600
+                            if is_target
+                            else ft.FontWeight.NORMAL
+                        ),
+                    ),
+                )
+            )
+        while len(entries) % 7:
+            entries.append(blank_cell())
+
+        weekday_headers = ft.Row(
+            [
+                ft.Container(
+                    width=cell_size,
+                    alignment=ft.Alignment.CENTER,
+                    content=ft.Text(label, size=11, color=palette["muted"]),
+                )
+                for label in ("S", "T", "Q", "Q", "S", "S", "D")
+            ],
+            spacing=2,
+        )
+        weeks = [
+            ft.Row(entries[index : index + 7], spacing=2)
+            for index in range(0, len(entries), 7)
+        ]
+        calendar_dialog = ft.AlertDialog(
+            modal=False,
+            title=ft.Text(
+                f"{month_names[target.month - 1]} de {target.year}",
+                size=16,
+                weight=ft.FontWeight.W_600,
+                color=palette["text"],
+            ),
+            content=ft.Column(
+                [weekday_headers, *weeks],
+                spacing=2,
+                tight=True,
+            ),
+            actions=[
+                ft.TextButton(
+                    content="Fechar",
+                    on_click=lambda _event: page.pop_dialog(),
+                )
+            ],
+            actions_alignment=ft.MainAxisAlignment.END,
+        )
+        page.show_dialog(calendar_dialog)
 
     async def blink_demo_notice() -> None:
         while demo_mode:
