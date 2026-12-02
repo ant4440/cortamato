@@ -31,10 +31,6 @@ As listagens de provas e respetivos registos incluem também provas passadas; o 
 
 Para abrir a demonstração sem uma ligação MySQL, clique no `T` de “CORTA”, no `T` de “MATO” e no `E` e `S` de “ESCOLAR”, em qualquer ordem. As letras ficam vermelhas ao serem selecionadas. Todas as secções ficam disponíveis para consulta com dados fictícios; as ações de criação, edição e eliminação ficam desativadas. O aviso “DADOS FICTÍCIOS” pisca no menu lateral.
 
-## Atualização das chegadas
-
-As chegadas são guardadas como tempos decorridos (`MM:SS.mmm`), não como data e hora. Numa base de dados v0.5 já existente, execute `SQL/migrate_chegada_tempo.sql` uma vez antes de atualizar a aplicação. O script preserva os valores antigos de `hora_chegada`, que não podem ser convertidos com segurança em tempos decorridos; nas provas ainda listadas pela aplicação, as chegadas antigas aparecem sem tempo até que este seja preenchido ao editar o registo.
-
 ## Atualização dos apuramentos
 
 Numa base de dados existente que ainda não tenha as tabelas `regra_apuramento` e `apurado`, execute `SQL/migrate_apuramentos.sql`. Esta migração cria apenas as tabelas em falta e não apaga dados. Não execute `SQL/cortamatov0.5.sql` numa base de dados existente: esse script recria a base de dados.
@@ -45,7 +41,7 @@ A secção permite pesquisar alunos por nome ou número de processo, filtrar por
 
 ## Definições
 
-Ative **Esconder ID's** para ocultar as colunas de ID nas tabelas em que são apresentadas, incluindo provas, inscrições, dorsais, chegadas, classificações, escalões e regras de apuramento.
+Ative **Esconder ID's** para ocultar as colunas de ID nas tabelas em que são apresentadas, incluindo provas, inscrições, dorsais, classificações, escalões e regras de apuramento.
 
 ## Leitor QR code
 

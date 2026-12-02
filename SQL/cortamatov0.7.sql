@@ -1,5 +1,6 @@
 -- Database: cortamato
 -- Schema (Passos 1 a 6 + 8) - Com suporte para Fotografias de Perfil
+-- Versão 0.6 — Removida a tabela `chegada` e a coluna `entregue_em` de `dorsal`
 -- Compatível com MySQL 8.0+ / MariaDB 10.2+
 
 DROP DATABASE IF EXISTS cortamato;
@@ -133,22 +134,9 @@ CREATE TABLE dorsal (
     inscricao_id         INT NOT NULL,
     numero               INT NOT NULL,
     estado               ENUM('atribuido','entregue','devolvido') NOT NULL DEFAULT 'atribuido',
-    entregue_em          DATETIME(3) NULL,
     CONSTRAINT uq_dorsal_inscricao UNIQUE (inscricao_id),
     CONSTRAINT chk_dorsal_numero   CHECK (numero > 0),
-    CONSTRAINT chk_dorsal_entrega  CHECK ((estado = 'entregue' AND entregue_em IS NOT NULL) OR (estado <> 'entregue')),
     CONSTRAINT fk_dorsal_inscricao FOREIGN KEY (inscricao_id) REFERENCES inscricao(id) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE chegada (
-    id                INT AUTO_INCREMENT PRIMARY KEY,
-    inscricao_id      INT NOT NULL,
-    tempo_chegada     TIME(3) NOT NULL,
-    metodo            ENUM('qrcode','manual') NOT NULL DEFAULT 'manual',
-    corrigido_de      INT NULL,
-    CONSTRAINT uq_chegada_inscricao UNIQUE (inscricao_id),
-    CONSTRAINT fk_chegada_inscricao FOREIGN KEY (inscricao_id) REFERENCES inscricao(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT fk_chegada_correcao FOREIGN KEY (corrigido_de) REFERENCES chegada(id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE desistencia (
@@ -212,7 +200,7 @@ CREATE TABLE regra_apuramento (
     numero_apurados     INT NOT NULL,
     CONSTRAINT uq_regra_apuramento UNIQUE (prova_origem_id, prova_destino_id, escalao_id),
     CONSTRAINT chk_regra_numero   CHECK (numero_apurados > 0),
-    -- Distinct origin/destination IDs are enforced by the application validator.
+    CONSTRAINT chk_regra_provas   CHECK (prova_origem_id <> prova_destino_id),
     CONSTRAINT fk_regra_origem FOREIGN KEY (prova_origem_id) REFERENCES prova(idprova) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_regra_destino FOREIGN KEY (prova_destino_id) REFERENCES prova(idprova) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_regra_escalao FOREIGN KEY (escalao_id) REFERENCES escalao(id) ON DELETE CASCADE ON UPDATE CASCADE
@@ -235,11 +223,9 @@ CREATE TABLE apurado (
 CREATE OR REPLACE VIEW v_competidor AS
 SELECT
     i.idprova, i.numeroprocesso, d.numero AS numdorsal, d.estado AS estado_dorsal,
-    c.tempo_chegada, CASE WHEN c.id IS NOT NULL THEN TRUE ELSE FALSE END AS tem_chegada,
     CASE WHEN ds.inscricao_id IS NOT NULL THEN TRUE ELSE FALSE END AS desistiu,
     CASE WHEN dcl.inscricao_id IS NOT NULL THEN TRUE ELSE FALSE END AS desclassificado
 FROM inscricao i
 LEFT JOIN dorsal d ON d.inscricao_id = i.id
-LEFT JOIN chegada c ON c.inscricao_id = i.id
 LEFT JOIN desistencia ds ON ds.inscricao_id = i.id
 LEFT JOIN desclassificacao dcl ON dcl.inscricao_id = i.id;

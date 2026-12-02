@@ -2,7 +2,6 @@
 
 import logging
 from collections.abc import Callable, Hashable, Sequence
-from datetime import datetime
 from typing import TypeVar
 
 import flet as ft
@@ -12,17 +11,14 @@ from Controllers.competition_records_controller import CompetitionRecordsControl
 from Controllers.provas_controller import ProvasController
 from Model.competition_records import (
     Apurado,
-    Chegada,
     Classificacao,
     Dorsal,
     Escalao,
     Inscricao,
     RegraApuramento,
-    parse_tempo_chegada,
 )
-from View.date_time_fields import add_date_time_pickers
 from View.feedback import dismiss_temporary_dialog, show_temporary_feedback
-from View.formatters import format_numeroprocesso, format_tempo_chegada
+from View.formatters import format_numeroprocesso
 
 
 logger = logging.getLogger(__name__)
@@ -94,13 +90,6 @@ def _parse_int(value: str | None, label: str) -> int:
         return int(value or "")
     except ValueError:
         raise ValueError(f"Introduza {label} válido.") from None
-
-
-def _parse_datetime(value: str | None, label: str) -> datetime:
-    try:
-        return datetime.fromisoformat(value or "")
-    except ValueError:
-        raise ValueError(f"Introduza {label} no formato AAAA-MM-DD HH:MM.") from None
 
 
 def _show_form(
@@ -648,8 +637,8 @@ def build_inscricoes_view(
         "inscrição",
         "inscrições",
         "Ainda não existem inscrições registadas.",
-        "As dorsais, chegadas, desistências, desclassificações e "
-        "classificações e apuramentos associados também serão eliminados.",
+        "As dorsais, desistências, desclassificações, classificações e "
+        "apuramentos associados também serão eliminados.",
         read_only=read_only,
         prova_filter=prova_filter,
         record_prova_id=lambda item: item.idprova,
@@ -729,17 +718,6 @@ def build_dorsais_view(
             states,
             dorsal.estado if dorsal else "atribuido",
         )
-        delivered_field = ft.TextField(
-            label="Entregue em",
-            hint_text="AAAA-MM-DD HH:MM",
-            value=(
-                dorsal.entregue_em.isoformat(sep=" ", timespec="minutes")
-                if dorsal and dorsal.entregue_em
-                else ""
-            ),
-            width=420,
-        )
-        add_date_time_pickers(page, delivered_field)
         number_field = ft.TextField(
             label="Número do dorsal",
             value=(
@@ -773,7 +751,6 @@ def build_dorsais_view(
                 else registration_field
             ),
             state_field,
-            delivered_field,
             number_field,
         ]
 
@@ -793,24 +770,17 @@ def build_dorsais_view(
                     else dorsal.inscricao_id
                 )
                 number = _parse_int(number_field.value, "um número de dorsal")
-                delivered_at = (
-                    _parse_datetime(delivered_field.value, "a data de entrega")
-                    if state_field.value == "entregue"
-                    else None
-                )
                 if dorsal is None:
                     controller.criar_dorsal(
                         registration_id,
                         number,
                         state_field.value or "",
-                        delivered_at,
                     )
                 else:
                     controller.atualizar_dorsal(
                         dorsal.id,
                         number,
                         state_field.value or "",
-                        delivered_at,
                     )
             except ValueError as exc:
                 show_temporary_feedback(page, feedback, str(exc))
@@ -856,7 +826,6 @@ def build_dorsais_view(
             "N.º processo",
             "Prova",
             "Estado",
-            "Entregue em",
         ],
         load_dorsais,
         lambda item: item.id,
@@ -867,11 +836,6 @@ def build_dorsais_view(
             format_numeroprocesso(item.numeroprocesso),
             item.prova_label,
             dict(states).get(item.estado, item.estado),
-            (
-                item.entregue_em.strftime("%d/%m/%Y %H:%M")
-                if item.entregue_em
-                else "—"
-            ),
         ],
         open_form,
         controller.eliminar_dorsais,
@@ -879,184 +843,6 @@ def build_dorsais_view(
         "dorsais",
         "Ainda não existem dorsais atribuídos.",
         "Apenas a atribuição do dorsal será eliminada; a inscrição mantém-se.",
-        read_only=read_only,
-        prova_filter=prova_filter,
-        record_prova_id=lambda item: prova_ids_by_inscricao.get(
-            item.inscricao_id,
-            0,
-        ),
-        hide_ids=hide_ids,
-    )
-
-
-def build_chegadas_view(
-    page: ft.Page,
-    controller: CompetitionRecordsController,
-    provas_controller: ProvasController,
-    palette: dict[str, str],
-    panel_builder: Callable[..., ft.Container],
-    read_only: bool = False,
-    hide_ids: bool = False,
-) -> ft.Control:
-    prova_filter = _build_prova_filter(page, provas_controller)
-    prova_ids_by_inscricao: dict[int, int] = {}
-
-    def open_form(chegada: Chegada | None, refresh: Callable[[], None]) -> None:
-        try:
-            inscricoes = controller.listar_inscricoes()
-            arrivals = controller.listar_chegadas()
-        except ConnectionError:
-            _show_options_error(page, "inscrições e chegadas")
-            return
-
-        selected_prova = prova_filter.value
-        filtered_inscricoes = [
-            item
-            for item in inscricoes
-            if not selected_prova or str(item.idprova) == selected_prova
-        ]
-        used_registrations = {
-            item.inscricao_id
-            for item in arrivals
-            if chegada is None or item.id != chegada.id
-        }
-        available_registrations = [
-            item
-            for item in filtered_inscricoes
-            if item.id not in used_registrations
-        ]
-        registration_field = _dropdown(
-            "Inscrição",
-            [
-                (
-                    str(item.id),
-                    f"{item.nome_aluno} · "
-                    f"{format_numeroprocesso(item.numeroprocesso)} · "
-                    f"{item.prova_label}",
-                )
-                for item in available_registrations
-            ],
-            str(chegada.inscricao_id) if chegada else None,
-        )
-        tempo_field = ft.TextField(
-            label="Tempo de chegada",
-            hint_text="MM:SS.mmm",
-            value=(
-                format_tempo_chegada(chegada.tempo_chegada)
-                if chegada and chegada.tempo_chegada is not None
-                else ""
-            ),
-            width=420,
-        )
-        feedback = ft.Text("", size=12, color=palette["error"], visible=False)
-        controls: list[ft.Control] = [
-            (
-                ft.Text(
-                    f"{chegada.nome_aluno} · "
-                    f"{format_numeroprocesso(chegada.numeroprocesso)} · "
-                    f"{chegada.prova_label}",
-                    size=14,
-                    color=palette["text"],
-                )
-                if chegada
-                else registration_field
-            ),
-            tempo_field,
-        ]
-
-        def save(_: object) -> None:
-            feedback.value = ""
-            feedback.visible = False
-            try:
-                tempo_chegada = parse_tempo_chegada(tempo_field.value)
-                correction_id = chegada.corrigido_de if chegada else None
-                if chegada is None:
-                    registration_id = _parse_int(
-                        registration_field.value,
-                        "uma inscrição",
-                    )
-                    controller.criar_chegada(
-                        registration_id,
-                        tempo_chegada,
-                        "manual",
-                        correction_id,
-                    )
-                else:
-                    controller.atualizar_chegada(
-                        chegada.id,
-                        chegada.inscricao_id,
-                        tempo_chegada,
-                        chegada.metodo,
-                        correction_id,
-                    )
-            except ValueError as exc:
-                show_temporary_feedback(page, feedback, str(exc))
-                page.update()
-                return
-            except ConnectionError:
-                logger.exception("Could not save arrival")
-                show_temporary_feedback(
-                    page,
-                    feedback,
-                    "Não foi possível guardar a chegada. "
-                    "Confirme se a inscrição já tem uma chegada.",
-                )
-                page.update()
-                return
-            page.pop_dialog()
-            refresh()
-
-        _show_form(
-            page,
-            "Editar chegada" if chegada else "Registar chegada",
-            controls,
-            feedback,
-            save,
-        )
-
-    def load_chegadas() -> list[Chegada]:
-        nonlocal prova_ids_by_inscricao
-        inscricoes = controller.listar_inscricoes()
-        prova_ids_by_inscricao = {
-            inscricao.id: inscricao.idprova for inscricao in inscricoes
-        }
-        return controller.listar_chegadas()
-
-    return _build_management_table(
-        page,
-        palette,
-        panel_builder,
-        [
-            "ID",
-            "Aluno",
-            "N.º processo",
-            "Dorsal",
-            "Prova",
-            "Tempo de chegada",
-            "Método",
-            "Correção",
-        ],
-        load_chegadas,
-        lambda item: item.id,
-        lambda item: [
-            str(item.id),
-            item.nome_aluno,
-            format_numeroprocesso(item.numeroprocesso),
-            str(item.dorsal) if item.dorsal is not None else "—",
-            item.prova_label,
-            format_tempo_chegada(item.tempo_chegada),
-            {"manual": "Manual", "qrcode": "QR code"}.get(
-                item.metodo,
-                item.metodo,
-            ),
-            str(item.corrigido_de) if item.corrigido_de is not None else "—",
-        ],
-        open_form,
-        controller.eliminar_chegadas,
-        "chegada",
-        "chegadas",
-        "Ainda não existem chegadas registadas.",
-        "As correções que apontam para as chegadas eliminadas ficarão sem referência.",
         read_only=read_only,
         prova_filter=prova_filter,
         record_prova_id=lambda item: prova_ids_by_inscricao.get(

@@ -10,7 +10,7 @@ Agrupamento de Escolas de Padre Benjamim Salgado
 
 Este manual documenta a instalação, configuração, arquitetura, utilização, manutenção e testes da aplicação Cortamato.
 
-O sistema centraliza provas escolares, turmas, alunos, inscrições, dorsais, chegadas, classificações, escalões e apuramentos numa base de dados MySQL ou MariaDB.
+O sistema centraliza provas escolares, turmas, alunos, inscrições, dorsais, classificações, escalões e apuramentos numa base de dados MySQL ou MariaDB.
 
 ## 2. Estrutura do projeto
 
@@ -41,7 +41,7 @@ Ficheiros principais:
 - `Model/auth.py`: autenticação e gestão da palavra-passe.
 - `Model/alunos_turmas.py`: alunos e turmas.
 - `Model/provas.py`: provas.
-- `Model/competition_records.py`: inscrições, dorsais, chegadas, classificações, escalões e apuramentos.
+- `Model/competition_records.py`: inscrições, dorsais, classificações, escalões e apuramentos.
 - `Controllers/csv_tools_controller.py`: importação e exportação CSV.
 - `Controllers/qr_reader_controller.py`: leitura de códigos QR.
 
@@ -162,7 +162,6 @@ O ficheiro `SQL/seedv0.5.sql` concede ao perfil `admin` todas as permissões exi
 
 - `inscricao`
 - `dorsal`
-- `chegada`
 - `desistencia`
 - `desclassificacao`
 - `lista_partida`
@@ -179,19 +178,7 @@ As relações com eliminação em cascata garantem que a remoção de provas, 
 
 ## 6. Migração de bases de dados existentes
 
-### 6.1 Chegadas
-
-Se uma base de dados v0.5 existente ainda tiver o campo `hora_chegada` e não tiver `tempo_chegada`, execute uma vez:
-
-```sql
-SOURCE C:/Users/AEPBS/Downloads/cortamato-main/SQL/migrate_chegada_tempo.sql;
-```
-
-O script altera `chegada` e cria a vista `v_competidor`. Os timestamps antigos não são convertidos automaticamente para tempos decorridos.
-
-As chegadas antigas podem aparecer sem tempo até serem editadas na aplicação.
-
-### 6.2 Apuramentos
+### 6.1 Apuramentos
 
 Se as tabelas `regra_apuramento` e `apurado` ainda não existirem:
 
@@ -288,29 +275,7 @@ Estados disponíveis:
 
 Um dorsal fica associado a uma inscrição. O número deve ser positivo e não pode estar repetido dentro da mesma prova.
 
-### 7.7 Chegadas
-
-Permite:
-
-- registar um tempo de chegada;
-- indicar o método `qrcode` ou `manual`;
-- corrigir registos;
-- selecionar a chegada corrigida.
-
-Formato do tempo:
-
-```text
-MM:SS.mmm
-```
-
-Exemplos válidos:
-
-```text
-01:02.345
-72:00.000
-```
-
-### 7.8 Classificações
+### 7.7 Classificações
 
 Permite:
 
@@ -318,7 +283,7 @@ Permite:
 - selecionar um escalão ou classificação geral;
 - indicar a posição.
 
-### 7.9 Escalões e apuramentos
+### 7.8 Escalões e apuramentos
 
 Permite definir escalões por:
 
@@ -489,9 +454,6 @@ Este comando verifica a sintaxe de todos os ficheiros Python.
 | Criar inscrição | Associar aluno e prova | Inscrição criada |
 | Atribuir dorsal | Associar dorsal a inscrição | Dorsal atribuído |
 | Dorsal repetido | Reutilizar número na prova | Operação recusada |
-| Chegada manual | Introduzir `MM:SS.mmm` | Tempo guardado |
-| Chegada QR | Ler ou introduzir QR válido | Participante associado |
-| Corrigir chegada | Selecionar chegada anterior | Correção associada |
 | Gerar apuramentos | Selecionar prova destino com regras | Apurados gerados |
 | Exportar CSV | Escolher pasta e tipo | Ficheiro criado |
 | Ler QR por imagem | Selecionar imagem válida | Conteúdo decodificado |
@@ -563,7 +525,7 @@ Atualização das dependências:
 
 ## 16. Limitações atuais
 
-O código implementado cobre autenticação, provas, turmas, alunos, inscrições, dorsais, chegadas, classificações, escalões, apuramentos, leitura QR, importação/exportação de alunos e turmas e modo de demonstração.
+O código implementado cobre autenticação, provas, turmas, alunos, inscrições, dorsais, classificações, escalões, apuramentos, leitura QR, importação/exportação de alunos e turmas e modo de demonstração.
 
 Algumas funções referidas no enunciado ainda dependem de desenvolvimento ou configuração externa:
 
@@ -583,6 +545,5 @@ Algumas funções referidas no enunciado ainda dependem de desenvolvimento ou co
 - `docs/matrizPerfisPermissoesv1.0.xlsx`: perfis e permissões.
 - `SQL/cortamatov0.5.sql`: instalação nova.
 - `SQL/seedv0.5.sql`: dados iniciais.
-- `SQL/migrate_chegada_tempo.sql`: migração das chegadas.
 - `SQL/migrate_apuramentos.sql`: migração dos apuramentos.
 - `tests/`: testes automatizados.

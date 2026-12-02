@@ -28,6 +28,7 @@ def build_alunos_turmas_view(
     palette: dict[str, str],
     panel_builder: Callable[..., ft.Container],
     read_only: bool = False,
+    on_text_focus_change: Callable[[bool], None] | None = None,
 ) -> ft.Control:
     classes: list[Turma] = []
     selection_mode = False
@@ -49,10 +50,17 @@ def build_alunos_turmas_view(
         color=palette["muted"],
         visible=False,
     )
+
+    def report_text_focus(focused: bool) -> None:
+        if on_text_focus_change is not None:
+            on_text_focus_change(focused)
+
     search_field = ft.TextField(
         label="Pesquisar por nome ou número",
         width=310,
         on_submit=lambda _event: refresh_students(),
+        on_focus=lambda _event: report_text_focus(True),
+        on_blur=lambda _event: report_text_focus(False),
     )
     class_filter = ft.Dropdown(
         label="Turma",

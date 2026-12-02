@@ -1,8 +1,7 @@
 """Queries and persistence for competition operations."""
 
-import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from mysql.connector import Error
 
@@ -28,23 +27,9 @@ class Dorsal:
     inscricao_id: int
     numero: int
     estado: str
-    entregue_em: datetime | None
     nome_aluno: str
     numeroprocesso: int
     prova_label: str
-
-
-@dataclass(frozen=True)
-class Chegada:
-    id: int
-    inscricao_id: int
-    tempo_chegada: timedelta | None
-    metodo: str
-    corrigido_de: int | None
-    nome_aluno: str
-    numeroprocesso: int
-    prova_label: str
-    dorsal: int | None
 
 
 @dataclass(frozen=True)
@@ -119,7 +104,7 @@ def listar_inscricoes() -> list[Inscricao]:
 def listar_dorsais() -> list[Dorsal]:
     rows = _fetch_all(
         """
-        SELECT d.id, d.inscricao_id, d.numero, d.estado, d.entregue_em,
+        SELECT d.id, d.inscricao_id, d.numero, d.estado,
                a.nome, a.numeroprocesso,
                CONCAT(p.escola, ' · ', DATE_FORMAT(p.data, '%d/%m/%Y'))
         FROM dorsal AS d
@@ -132,26 +117,6 @@ def listar_dorsais() -> list[Dorsal]:
         "Unable to load bibs",
     )
     return [Dorsal(*row) for row in rows]
-
-
-def listar_chegadas() -> list[Chegada]:
-    rows = _fetch_all(
-        """
-        SELECT c.id, c.inscricao_id, c.tempo_chegada, c.metodo, c.corrigido_de,
-               a.nome, a.numeroprocesso,
-               CONCAT(p.escola, ' · ', DATE_FORMAT(p.data, '%d/%m/%Y')),
-               d.numero
-        FROM chegada AS c
-        JOIN inscricao AS i ON i.id = c.inscricao_id
-        JOIN aluno AS a ON a.numeroprocesso = i.numeroprocesso
-        JOIN prova AS p ON p.idprova = i.idprova
-        LEFT JOIN dorsal AS d ON d.inscricao_id = i.id
-        ORDER BY c.tempo_chegada IS NULL, c.tempo_chegada, c.id
-        """,
-        (),
-        "Unable to load arrivals",
-    )
-    return [Chegada(*row) for row in rows]
 
 
 def listar_classificacoes() -> list[Classificacao]:
@@ -287,11 +252,10 @@ def criar_dorsal(
     inscricao_id: int,
     numero: int,
     estado: str,
-    entregue_em: datetime | None,
 ) -> int:
     _validar_id(inscricao_id, "A inscrição")
     _validar_numero_dorsal(numero)
-    entregue_em = _validar_dorsal(estado, entregue_em)
+    _validar_dorsal(estado)
     connection = get_connection()
     cursor = None
     transaction_started = False
@@ -338,10 +302,10 @@ def criar_dorsal(
 
         cursor.execute(
             """
-            INSERT INTO dorsal (inscricao_id, numero, estado, entregue_em)
-            VALUES (%s, %s, %s, %s)
+            INSERT INTO dorsal (inscricao_id, numero, estado)
+            VALUES (%s, %s, %s)
             """,
-            (inscricao_id, numero, estado, entregue_em),
+            (inscricao_id, numero, estado),
         )
         connection.commit()
         return numero
@@ -365,11 +329,10 @@ def atualizar_dorsal(
     iddorsal: int,
     numero: int,
     estado: str,
-    entregue_em: datetime | None,
 ) -> None:
     _validar_id(iddorsal, "O dorsal")
     _validar_numero_dorsal(numero)
-    entregue_em = _validar_dorsal(estado, entregue_em)
+    _validar_dorsal(estado)
     connection = get_connection()
     cursor = None
     transaction_started = False
@@ -416,10 +379,10 @@ def atualizar_dorsal(
         cursor.execute(
             """
             UPDATE dorsal
-            SET numero = %s, estado = %s, entregue_em = %s
+            SET numero = %s, estado = %s
             WHERE id = %s
             """,
-            (numero, estado, entregue_em, iddorsal),
+            (numero, estado, iddorsal),
         )
         connection.commit()
     except Error as exc:
@@ -440,53 +403,6 @@ def atualizar_dorsal(
 
 def eliminar_dorsais(ids: list[int]) -> None:
     _delete_many("dorsal", "id", ids, "Unable to delete bibs")
-
-
-def criar_chegada(
-    inscricao_id: int,
-    tempo_chegada: timedelta,
-    metodo: str,
-    corrigido_de: int | None,
-) -> None:
-    _validar_id(inscricao_id, "A inscrição")
-    _validar_chegada(tempo_chegada, metodo, corrigido_de)
-    _validar_referencia_chegada(inscricao_id, corrigido_de)
-    _execute_write(
-        """
-        INSERT INTO chegada (inscricao_id, tempo_chegada, metodo, corrigido_de)
-        VALUES (%s, %s, %s, %s)
-        """,
-        (inscricao_id, tempo_chegada, metodo, corrigido_de),
-        "Unable to create arrival",
-    )
-
-
-def atualizar_chegada(
-    idchegada: int,
-    inscricao_id: int,
-    tempo_chegada: timedelta,
-    metodo: str,
-    corrigido_de: int | None,
-) -> None:
-    _validar_id(idchegada, "A chegada")
-    _validar_id(inscricao_id, "A inscrição")
-    _validar_chegada(tempo_chegada, metodo, corrigido_de)
-    if corrigido_de == idchegada:
-        raise ValueError("Uma chegada não pode corrigir a si própria.")
-    _validar_referencia_chegada(inscricao_id, corrigido_de)
-    _execute_write(
-        """
-        UPDATE chegada
-        SET inscricao_id = %s, tempo_chegada = %s, metodo = %s, corrigido_de = %s
-        WHERE id = %s
-        """,
-        (inscricao_id, tempo_chegada, metodo, corrigido_de, idchegada),
-        "Unable to update arrival",
-    )
-
-
-def eliminar_chegadas(ids: list[int]) -> None:
-    _delete_many("chegada", "id", ids, "Unable to delete arrivals")
 
 
 def criar_classificacao(
@@ -774,85 +690,14 @@ def _validar_inscricao(estado: str, funcao: str | None) -> str | None:
     return None
 
 
-def _validar_dorsal(estado: str, entregue_em: datetime | None) -> datetime | None:
+def _validar_dorsal(estado: str) -> None:
     if estado not in {"atribuido", "entregue", "devolvido"}:
         raise ValueError("Selecione um estado de dorsal válido.")
-    if estado == "entregue":
-        if not isinstance(entregue_em, datetime):
-            raise ValueError("Indique a data e hora de entrega do dorsal.")
-        return entregue_em
-    return None
 
 
 def _validar_numero_dorsal(numero: int) -> None:
     if not isinstance(numero, int) or isinstance(numero, bool) or numero <= 0:
         raise ValueError("O número do dorsal deve ser um inteiro positivo.")
-
-
-_MAX_TEMPO_CHEGADA = timedelta(hours=838, minutes=59, seconds=59, milliseconds=999)
-
-
-def parse_tempo_chegada(value: str | None) -> timedelta:
-    match = re.fullmatch(r"(\d{1,5}):([0-5]\d)\.(\d{1,3})", (value or "").strip())
-    if match is None:
-        raise ValueError("Introduza o tempo de chegada no formato MM:SS.mmm.")
-    minutes, seconds, milliseconds = match.groups()
-    tempo_chegada = timedelta(
-        minutes=int(minutes),
-        seconds=int(seconds),
-        milliseconds=int(milliseconds.ljust(3, "0")),
-    )
-    if tempo_chegada > _MAX_TEMPO_CHEGADA:
-        raise ValueError("O tempo de chegada excede o limite permitido.")
-    return tempo_chegada
-
-
-def _validar_chegada(
-    tempo_chegada: timedelta,
-    metodo: str,
-    corrigido_de: int | None,
-) -> None:
-    if (
-        not isinstance(tempo_chegada, timedelta)
-        or tempo_chegada < timedelta(0)
-        or tempo_chegada > _MAX_TEMPO_CHEGADA
-        or tempo_chegada.microseconds % 1000 != 0
-    ):
-        raise ValueError("Introduza um tempo de chegada válido no formato MM:SS.mmm.")
-    if metodo not in {"qrcode", "manual"}:
-        raise ValueError("Selecione um método de registo válido.")
-    if corrigido_de is not None:
-        _validar_id(corrigido_de, "A chegada corrigida")
-
-
-def _validar_referencia_chegada(
-    inscricao_id: int,
-    corrigido_de: int | None,
-) -> None:
-    registration = _fetch_all(
-        "SELECT idprova FROM inscricao WHERE id = %s",
-        (inscricao_id,),
-        "Unable to validate arrival registration",
-    )
-    if not registration:
-        raise ValueError("Selecione uma inscrição válida.")
-    if corrigido_de is None:
-        return
-
-    previous_arrival = _fetch_all(
-        """
-        SELECT i.idprova
-        FROM chegada AS c
-        JOIN inscricao AS i ON i.id = c.inscricao_id
-        WHERE c.id = %s
-        """,
-        (corrigido_de,),
-        "Unable to validate corrected arrival",
-    )
-    if not previous_arrival:
-        raise ValueError("Selecione uma chegada existente para corrigir.")
-    if int(registration[0][0]) != int(previous_arrival[0][0]):
-        raise ValueError("A chegada corrigida tem de pertencer à mesma prova.")
 
 
 def _validar_classificacao(

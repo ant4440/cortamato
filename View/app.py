@@ -33,7 +33,6 @@ from Model.provas import Prova
 from View.alunos_turmas_view import build_alunos_turmas_view
 from View.competition_records_view import (
     build_categories_view,
-    build_chegadas_view,
     build_classificacoes_view,
     build_dorsais_view,
     build_inscricoes_view,
@@ -59,6 +58,7 @@ TEXT = "#252A2E"
 MUTED = "#727B82"
 PRIMARY = "#536B7B"
 SIDEBAR = "#EFF1F3"
+NAV_HOVER_SCALE = 1.03
 
 LIGHT_PALETTE = {
     "background": BACKGROUND,
@@ -108,37 +108,76 @@ def nav_item(
     selected: bool = False,
     on_click: Callable[..., None] | None = None,
     on_hover: Callable[..., None] | None = None,
+    shortcut: str | None = None,
 ) -> ft.Container:
-    return ft.Container(
-        content=ft.Row(
-            [
-                ft.Icon(
-                    icon,
-                    size=18,
-                    color=TEXT if selected else MUTED,
+    row = ft.Row(
+        [
+            ft.Icon(
+                icon,
+                size=18,
+                color=TEXT if selected else MUTED,
+            ),
+            ft.Text(
+                label,
+                size=14,
+                weight=(
+                    ft.FontWeight.W_600
+                    if selected
+                    else ft.FontWeight.NORMAL
                 ),
-                ft.Text(
-                    label,
-                    size=15,
-                    weight=(
-                        ft.FontWeight.W_600
-                        if selected
-                        else ft.FontWeight.NORMAL
+                color=TEXT if selected else MUTED,
+            ),
+        ],
+        spacing=12,
+        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+    )
+    content: ft.Control = row
+    if shortcut is not None:
+        content = ft.Stack(
+            [
+                row,
+                ft.Container(
+                    content=ft.Text(
+                        shortcut,
+                        size=9,
+                        color=TEXT if selected else MUTED,
                     ),
-                    color=TEXT if selected else MUTED,
+                    right=-12,
+                    bottom=0,
                 ),
             ],
-            spacing=12,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-        ),
+            clip_behavior=ft.ClipBehavior.NONE,
+        )
+    return ft.Container(
+        content=content,
         padding=ft.Padding.symmetric(horizontal=14, vertical=12),
         bgcolor=LIGHT_PALETTE["selected"] if selected else None,
         border=ft.Border.all(1, ft.Colors.TRANSPARENT),
         border_radius=8,
+        scale=ft.Scale(1),
         animate=ft.Animation(180, ft.AnimationCurve.EASE_OUT),
+        animate_scale=ft.Animation(180, ft.AnimationCurve.EASE_OUT),
         on_click=on_click,
         on_hover=on_hover,
     )
+
+
+def navigation_item_row(item: ft.Container) -> ft.Row | None:
+    content = item.content
+    if isinstance(content, ft.Stack):
+        return next(
+            (child for child in content.controls if isinstance(child, ft.Row)),
+            None,
+        )
+    return content if isinstance(content, ft.Row) else None
+
+
+def navigation_item_shortcut(item: ft.Container) -> ft.Container | None:
+    content = item.content
+    if not isinstance(content, ft.Stack) or len(content.controls) < 2:
+        return None
+    badge = content.controls[1]
+    return badge if isinstance(badge, ft.Container) else None
 
 
 def panel(
@@ -212,7 +251,6 @@ def create_app(page: ft.Page) -> None:
         ("students", "Alunos e turmas"),
         ("registrations", "Inscrições"),
         ("bibs", "Dorsais"),
-        ("arrivals", "Chegadas"),
         ("results", "Classificações"),
         ("categories", "Escalões e apuramentos"),
         ("csv-tools", "Importar e exportar"),
@@ -225,12 +263,32 @@ def create_app(page: ft.Page) -> None:
         "students": ft.Icons.GROUPS_OUTLINED,
         "registrations": ft.Icons.HOW_TO_REG_OUTLINED,
         "bibs": ft.Icons.CONFIRMATION_NUMBER_OUTLINED,
-        "arrivals": ft.Icons.FLAG_OUTLINED,
         "results": ft.Icons.LEADERBOARD_OUTLINED,
         "categories": ft.Icons.CATEGORY_OUTLINED,
         "csv-tools": ft.Icons.IMPORT_EXPORT,
         "settings": ft.Icons.SETTINGS_OUTLINED,
     }
+    section_shortcuts = {
+        "overview": "1",
+        "provas": "2",
+        "students": "3",
+        "registrations": "4",
+        "bibs": "5",
+        "results": "6",
+        "categories": "7",
+        "csv-tools": "8",
+        "settings": "0",
+    }
+    section_keys_by_shortcut = {
+        shortcut: section_key
+        for section_key, shortcut in section_shortcuts.items()
+    }
+    text_input_focused = False
+
+    def set_text_input_focused(focused: bool) -> None:
+        nonlocal text_input_focused
+        text_input_focused = focused
+
     section_descriptions: dict[str, str] = {}
 
     section_content = ft.Column(expand=True, spacing=10, scroll=ft.ScrollMode.AUTO)
@@ -295,6 +353,7 @@ def create_app(page: ft.Page) -> None:
             hovering = bool(event.data)
             palette = DARK_PALETTE if dark_theme_active else LIGHT_PALETTE
             selected = current_section == key
+            item.scale = ft.Scale(NAV_HOVER_SCALE if hovering else 1)
             item.bgcolor = (
                 palette["hover"]
                 if hovering
@@ -304,9 +363,9 @@ def create_app(page: ft.Page) -> None:
                 1,
                 palette["primary"] if hovering else ft.Colors.TRANSPARENT,
             )
-            content = item.content
-            if isinstance(content, ft.Row):
-                for child in content.controls:
+            row = navigation_item_row(item)
+            if row is not None:
+                for child in row.controls:
                     if isinstance(child, ft.Icon):
                         child.color = (
                             palette["primary"]
@@ -319,6 +378,13 @@ def create_app(page: ft.Page) -> None:
                             if hovering or selected
                             else palette["muted"]
                         )
+            badge = navigation_item_shortcut(item)
+            if badge is not None and isinstance(badge.content, ft.Text):
+                badge.content.color = (
+                    palette["primary"]
+                    if hovering or selected
+                    else palette["muted"]
+                )
             item.update()
 
         item = nav_item(
@@ -326,6 +392,7 @@ def create_app(page: ft.Page) -> None:
             section_icons.get(key, ft.Icons.CIRCLE_OUTLINED),
             on_click=lambda _event, selected_key=key: show_section(selected_key),
             on_hover=handle_nav_hover,
+            shortcut=section_shortcuts.get(key),
         )
         navigation_items.setdefault(key, []).append(item)
         return item
@@ -994,7 +1061,7 @@ def create_app(page: ft.Page) -> None:
                         ft.Text(f"Deseja apagar {count} {noun}?", size=15),
                         ft.Text(
                             "As inscrições e todos os dados associados (dorsais, "
-                            "chegadas, escalões, listas de partida, classificações e "
+                            "escalões, listas de partida, classificações e "
                             "apuramentos) também serão eliminados.",
                             size=12,
                             color=MUTED,
@@ -1166,9 +1233,9 @@ def create_app(page: ft.Page) -> None:
                 selected = section_key == current_section
                 item.bgcolor = next_palette["selected"] if selected else None
                 item.border = ft.Border.all(1, ft.Colors.TRANSPARENT)
-                content = item.content
-                if isinstance(content, ft.Row):
-                    for child in content.controls:
+                row = navigation_item_row(item)
+                if row is not None:
+                    for child in row.controls:
                         if isinstance(child, ft.Icon):
                             child.color = (
                                 next_palette["primary"]
@@ -1186,6 +1253,13 @@ def create_app(page: ft.Page) -> None:
                                 if selected
                                 else ft.FontWeight.NORMAL
                             )
+                badge = navigation_item_shortcut(item)
+                if badge is not None and isinstance(badge.content, ft.Text):
+                    badge.content.color = (
+                        next_palette["primary"]
+                        if selected
+                        else next_palette["muted"]
+                    )
         profile_avatar_button.border = ft.Border.all(1, ft.Colors.TRANSPARENT)
         if update_page:
             page.update()
@@ -2628,6 +2702,7 @@ def create_app(page: ft.Page) -> None:
     def show_section(key: str) -> None:
         nonlocal current_section
         current_section = key
+        set_text_input_focused(False)
         selected_section = next(section for section in sections if section[0] == key)
         _, label = selected_section
         palette = DARK_PALETTE if dark_theme_active else LIGHT_PALETTE
@@ -2639,12 +2714,29 @@ def create_app(page: ft.Page) -> None:
             for item in navigation_items.get(section_key, []):
                 selected = section_key == key
                 item.bgcolor = palette["selected"] if selected else None
-                text = item.content
-                if isinstance(text, ft.Text):
-                    text.color = (
-                        palette["text"] if selected else palette["muted"]
+                row = navigation_item_row(item)
+                if row is not None:
+                    for child in row.controls:
+                        if isinstance(child, ft.Icon):
+                            child.color = (
+                                palette["primary"]
+                                if selected
+                                else palette["muted"]
+                            )
+                        elif isinstance(child, ft.Text):
+                            child.color = (
+                                palette["text"] if selected else palette["muted"]
+                            )
+                            child.weight = (
+                                ft.FontWeight.W_600
+                                if selected
+                                else ft.FontWeight.NORMAL
+                            )
+                badge = navigation_item_shortcut(item)
+                if badge is not None and isinstance(badge.content, ft.Text):
+                    badge.content.color = (
+                        palette["primary"] if selected else palette["muted"]
                     )
-                    text.weight = ft.FontWeight.W_600 if selected else ft.FontWeight.NORMAL
 
         if key == "overview":
             content = build_dashboard_content()
@@ -2701,6 +2793,7 @@ def create_app(page: ft.Page) -> None:
                 DARK_PALETTE if dark_theme_active else LIGHT_PALETTE,
                 panel,
                 read_only=demo_mode,
+                on_text_focus_change=set_text_input_focused,
             )
         elif key == "registrations":
             content = build_inscricoes_view(
@@ -2715,16 +2808,6 @@ def create_app(page: ft.Page) -> None:
             )
         elif key == "bibs":
             content = build_dorsais_view(
-                page,
-                current_competition_records_controller(),
-                current_provas_controller(),
-                palette,
-                panel,
-                read_only=demo_mode,
-                hide_ids=hide_table_ids,
-            )
-        elif key == "arrivals":
-            content = build_chegadas_view(
                 page,
                 current_competition_records_controller(),
                 current_provas_controller(),
@@ -3008,6 +3091,7 @@ def create_app(page: ft.Page) -> None:
         nonlocal demo_mode, login_page_active
         nonlocal current_user_id, current_user_email
         nonlocal current_user_photo
+        set_text_input_focused(False)
         demo_mode = False
         reset_logout_confirmation()
         current_user_id = None
@@ -3281,14 +3365,14 @@ def create_app(page: ft.Page) -> None:
         collapsed_sidebar_spacer.visible = False
         for items in navigation_items.values():
             for item in items:
-                content = item.content
-                if not isinstance(content, ft.Row) or len(content.controls) < 2:
+                row = navigation_item_row(item)
+                if row is None or len(row.controls) < 2:
                     continue
-                text_control = content.controls[1]
+                text_control = row.controls[1]
                 if not isinstance(text_control, ft.Text):
                     continue
                 text_control.visible = navigation_open
-                content.spacing = 12 if navigation_open else 0
+                row.spacing = 12 if navigation_open else 0
                 item.tooltip = None if navigation_open else text_control.value
                 item.padding = ft.Padding.symmetric(
                     horizontal=14 if navigation_open else 10,
@@ -3299,6 +3383,9 @@ def create_app(page: ft.Page) -> None:
                     if navigation_open
                     else ft.Alignment.CENTER
                 )
+                badge = navigation_item_shortcut(item)
+                if badge is not None:
+                    badge.visible = navigation_open
         demo_notice_container.visible = (
             demo_mode and navigation_open and not is_narrow and not login_page_active
         )
@@ -3404,7 +3491,25 @@ def create_app(page: ft.Page) -> None:
     def handle_resize(event: ft.PageResizeEvent) -> None:
         apply_responsive_layout(event.width)
 
+    def dialog_is_open() -> bool:
+        dialogs = getattr(page, "_dialogs", None)
+        dialogs_controls = getattr(dialogs, "controls", None) or []
+        return any(
+            getattr(dialog, "open", False) for dialog in dialogs_controls
+        )
+
+    def handle_keyboard_shortcut(event: ft.KeyboardEvent) -> None:
+        if login_page_active or text_input_focused or dialog_is_open():
+            return
+        if event.ctrl or event.alt or event.meta or event.shift:
+            return
+        target_section = section_keys_by_shortcut.get((event.key or "").strip())
+        if target_section is None or target_section == current_section:
+            return
+        show_section(target_section)
+
     page.on_resize = handle_resize
+    page.on_keyboard_event = handle_keyboard_shortcut
     page.add(
         ft.Stack(
             [

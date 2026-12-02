@@ -11,7 +11,6 @@ from Controllers.provas_controller import ProvasController
 from Model.alunos_turmas import Aluno, Turma
 from Model.competition_records import (
     Apurado,
-    Chegada,
     Classificacao,
     Dorsal,
     Escalao,
@@ -97,27 +96,10 @@ class DemoData:
             ),
         ]
         self.dorsais = [
-            Dorsal(1, 1, 101, "devolvido", None, "Beatriz Almeida", 1001, self.prova_label(1)),
-            Dorsal(2, 2, 102, "devolvido", None, "Diogo Costa", 1002, self.prova_label(1)),
-            Dorsal(
-                3, 3, 201, "entregue", datetime.now() - timedelta(days=10),
-                "Inês Ferreira", 1003, self.prova_label(2),
-            ),
-            Dorsal(4, 4, 301, "atribuido", None, "Rafael Gomes", 1004, self.prova_label(3)),
-        ]
-        self.chegadas = [
-            Chegada(
-                1, 1, timedelta(minutes=72),
-                "manual", None, "Beatriz Almeida", 1001, self.prova_label(1), 101,
-            ),
-            Chegada(
-                2, 2, timedelta(minutes=74),
-                "qrcode", None, "Diogo Costa", 1002, self.prova_label(1), 102,
-            ),
-            Chegada(
-                3, 3, timedelta(minutes=48),
-                "manual", None, "Inês Ferreira", 1003, self.prova_label(2), 201,
-            ),
+            Dorsal(1, 1, 101, "devolvido", "Beatriz Almeida", 1001, self.prova_label(1)),
+            Dorsal(2, 2, 102, "devolvido", "Diogo Costa", 1002, self.prova_label(1)),
+            Dorsal(3, 3, 201, "entregue", "Inês Ferreira", 1003, self.prova_label(2)),
+            Dorsal(4, 4, 301, "atribuido", "Rafael Gomes", 1004, self.prova_label(3)),
         ]
         self.escaloes = [
             Escalao(
@@ -313,18 +295,6 @@ class DemoCompetitionRecordsController(CompetitionRecordsController):
             if dorsal.inscricao_id in upcoming_inscricao_ids
         ]
 
-    def listar_chegadas(self) -> list[Chegada]:
-        upcoming_prova_ids = self._data.upcoming_prova_ids()
-        upcoming_inscricao_ids = {
-            inscricao.id
-            for inscricao in self._data.inscricoes
-            if inscricao.idprova in upcoming_prova_ids
-        }
-        return [
-            chegada for chegada in self._data.chegadas
-            if chegada.inscricao_id in upcoming_inscricao_ids
-        ]
-
     def listar_classificacoes(self) -> list[Classificacao]:
         upcoming_prova_ids = self._data.upcoming_prova_ids()
         return [
@@ -395,7 +365,6 @@ class DemoCompetitionRecordsController(CompetitionRecordsController):
         inscricao_id: int,
         numero: int,
         estado: str,
-        entregue_em: datetime | None,
     ) -> int:
         _read_only()
 
@@ -404,33 +373,10 @@ class DemoCompetitionRecordsController(CompetitionRecordsController):
         iddorsal: int,
         numero: int,
         estado: str,
-        entregue_em: datetime | None,
     ) -> None:
         _read_only()
 
     def eliminar_dorsais(self, ids: list[int]) -> None:
-        _read_only()
-
-    def criar_chegada(
-        self,
-        inscricao_id: int,
-        tempo_chegada: timedelta,
-        metodo: str,
-        corrigido_de: int | None,
-    ) -> None:
-        _read_only()
-
-    def atualizar_chegada(
-        self,
-        idchegada: int,
-        inscricao_id: int,
-        tempo_chegada: timedelta,
-        metodo: str,
-        corrigido_de: int | None,
-    ) -> None:
-        _read_only()
-
-    def eliminar_chegadas(self, ids: list[int]) -> None:
         _read_only()
 
     def criar_classificacao(

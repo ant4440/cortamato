@@ -17,7 +17,7 @@ INSERT INTO utilizador_perfil (utilizador_id, perfil_id) VALUES
 INSERT INTO permissao (recurso, acao) VALUES
     ('inscricao','create'), ('inscricao','read'), ('inscricao','update'),
     ('dorsal','create'),    ('dorsal','update'),
-    ('chegada','create'),   ('classificacao','read'),
+    ('classificacao','read'),
     ('relatorio','read');
 
 INSERT INTO perfil_permissao (perfil_id, permissao_id)
@@ -58,17 +58,11 @@ INSERT INTO prova (anolectivo, concelho, escola, data, horainicio, horafinal) VA
 -- ---------------------------------------------------------------------------
 -- Escalões
 -- ---------------------------------------------------------------------------
-INSERT INTO `escalao` (`id`, `prova_id`, `designacao`, `sexo`, `anonasc_min`, `anonasc_max`, `da`) VALUES
-(1, 1, 'Infantis A Femininos', 'F', 2016, 2018, 0),
-(2, 1, 'Infantis A Masculinos', 'M', 2016, 2018, 0),
-(3, 1, 'Infantis B Femininos', 'F', 2016, 2018, 0),
-(4, 1, 'Infantis B Masculinos', 'M', 2016, 2018, 0),
-(5, 1, 'Iniciados Femininos', 'F', 2012, 2013, 0),
-(6, 1, 'Iniciados Masculinos', 'M', 2012, 2013, 0),
-(7, 1, 'Juvenis  Femininos', 'F', 2009, 2011, 0),
-(8, 1, 'Juvenis Masculinos', 'M', 2009, 2011, 0),
-(9, 1, 'Júnior Feminino', 'F', 2005, 2008, 0),
-(10, 1, 'Júnior Masculino', 'M', 2005, 2008, 0);
+INSERT INTO escalao (prova_id, designacao, sexo, anonasc_min, anonasc_max, da) VALUES
+    (1, 'Infantis Femininos', 'F', 2011, 2013, FALSE),
+    (1, 'Infantis Masculinos','M', 2011, 2013, FALSE),
+    (1, 'Juvenis Femininos',  'F', 2009, 2010, FALSE),
+    (1, 'Juvenis Masculinos', 'M', 2009, 2010, FALSE);
 
 -- ---------------------------------------------------------------------------
 -- Inscrições (Atletas 10001–10010)
@@ -93,33 +87,19 @@ INSERT INTO inscricao (idprova, numeroprocesso, estado, indicador_da, funcao) VA
     (1, 10012, 'organizacao', FALSE, 'secretariado');
 
 -- ---------------------------------------------------------------------------
--- Dorsais
+-- Dorsais (sem coluna entregue_em)
 -- ---------------------------------------------------------------------------
-INSERT INTO dorsal (inscricao_id, numero, estado, entregue_em) VALUES
-    (1, 1, 'entregue', '2026-11-12 08:30:00.000'),
-    (2, 2, 'entregue', '2026-11-12 08:31:00.000'),
-    (3, 3, 'entregue', '2026-11-12 08:32:00.000'),
-    (4, 4, 'entregue', '2026-11-12 08:33:00.000'),
-    (5, 5, 'entregue', '2026-11-12 08:34:00.000'),
-    (6, 6, 'entregue', '2026-11-12 08:35:00.000'),
-    (7, 7, 'entregue', '2026-11-12 08:36:00.000'),
-    (8, 8, 'entregue', '2026-11-12 08:37:00.000'),
-    (9, 9, 'entregue', '2026-11-12 08:38:00.000'),
-    (10, 10, 'entregue', '2026-11-12 08:39:00.000');
-
--- ---------------------------------------------------------------------------
--- Chegadas
--- ---------------------------------------------------------------------------
-INSERT INTO chegada (inscricao_id, tempo_chegada, metodo) VALUES
-    (1, '01:00:12.120', 'qrcode'),
-    (2, '01:00:10.450', 'qrcode'),
-    (3, '01:00:15.890', 'manual'),
-    (4, '01:00:11.230', 'qrcode'),
-    (5, '01:00:14.560', 'manual'),
-    (6, '01:00:09.120', 'qrcode'),
-    (7, '01:00:13.780', 'manual'),
-    (8, '01:00:16.340', 'qrcode'),
-    (9, '01:00:08.900', 'qrcode');
+INSERT INTO dorsal (inscricao_id, numero, estado) VALUES
+    (1, 1, 'entregue'),
+    (2, 2, 'entregue'),
+    (3, 3, 'entregue'),
+    (4, 4, 'entregue'),
+    (5, 5, 'entregue'),
+    (6, 6, 'entregue'),
+    (7, 7, 'entregue'),
+    (8, 8, 'entregue'),
+    (9, 9, 'entregue'),
+    (10, 10, 'entregue');
 
 -- Desistência (10010) e Desclassificação (10009)
 INSERT INTO desistencia (inscricao_id, hora, motivo) VALUES

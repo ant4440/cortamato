@@ -1,10 +1,7 @@
 """Controller for competition operation records."""
 
-from datetime import datetime, timedelta
-
 from Model.competition_records import (
     Apurado,
-    Chegada,
     Classificacao,
     Dorsal,
     Escalao,
@@ -12,26 +9,22 @@ from Model.competition_records import (
     RegraApuramento,
     atualizar_classificacao,
     atualizar_dorsal,
-    atualizar_chegada,
     atualizar_escalao,
     atualizar_estado_apurado,
     atualizar_inscricao,
     atualizar_regra_apuramento,
     criar_classificacao,
     criar_dorsal,
-    criar_chegada,
     criar_escalao,
     criar_inscricao,
     criar_regra_apuramento,
     eliminar_classificacoes,
     eliminar_dorsais,
-    eliminar_chegadas,
     eliminar_escalaoes,
     eliminar_inscricoes,
     eliminar_regras_apuramento,
     gerar_apuramentos,
     listar_apurados,
-    listar_chegadas,
     listar_classificacoes,
     listar_dorsais,
     listar_escaloes,
@@ -85,52 +78,19 @@ class CompetitionRecordsController:
         inscricao_id: int,
         numero: int,
         estado: str,
-        entregue_em: datetime | None,
     ) -> int:
-        return criar_dorsal(inscricao_id, numero, estado, entregue_em)
+        return criar_dorsal(inscricao_id, numero, estado)
 
     def atualizar_dorsal(
         self,
         iddorsal: int,
         numero: int,
         estado: str,
-        entregue_em: datetime | None,
     ) -> None:
-        atualizar_dorsal(iddorsal, numero, estado, entregue_em)
+        atualizar_dorsal(iddorsal, numero, estado)
 
     def eliminar_dorsais(self, ids: list[int]) -> None:
         eliminar_dorsais(ids)
-
-    def listar_chegadas(self) -> list[Chegada]:
-        return listar_chegadas()
-
-    def criar_chegada(
-        self,
-        inscricao_id: int,
-        tempo_chegada: timedelta,
-        metodo: str,
-        corrigido_de: int | None,
-    ) -> None:
-        criar_chegada(inscricao_id, tempo_chegada, metodo, corrigido_de)
-
-    def atualizar_chegada(
-        self,
-        idchegada: int,
-        inscricao_id: int,
-        tempo_chegada: timedelta,
-        metodo: str,
-        corrigido_de: int | None,
-    ) -> None:
-        atualizar_chegada(
-            idchegada,
-            inscricao_id,
-            tempo_chegada,
-            metodo,
-            corrigido_de,
-        )
-
-    def eliminar_chegadas(self, ids: list[int]) -> None:
-        eliminar_chegadas(ids)
 
     def listar_classificacoes(self) -> list[Classificacao]:
         return listar_classificacoes()
