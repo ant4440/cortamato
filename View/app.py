@@ -5,6 +5,7 @@ import calendar
 import logging
 import math
 from datetime import date, time, timedelta
+from time import monotonic
 from collections.abc import Callable
 from io import BytesIO
 from pathlib import Path
@@ -36,6 +37,7 @@ from View.competition_records_view import (
     build_classificacoes_view,
     build_dorsais_view,
     build_inscricoes_view,
+    table_spacing_for_width,
 )
 from View.date_time_fields import add_date_time_pickers
 from View.data_tools_view import build_csv_tools_view
@@ -59,6 +61,11 @@ MUTED = "#727B82"
 PRIMARY = "#536B7B"
 SIDEBAR = "#EFF1F3"
 NAV_HOVER_SCALE = 1.03
+NAV_HOVER_SLIDE = 0.03
+SECTION_WHEEL_STEP = 60
+SECTION_WHEEL_INTERVAL = 0.05
+SECTION_TRANSITION_DURATION = 200
+SECTION_TRANSITION_SLIDE = 0.015
 
 LIGHT_PALETTE = {
     "background": BACKGROUND,
@@ -110,46 +117,47 @@ def nav_item(
     on_hover: Callable[..., None] | None = None,
     shortcut: str | None = None,
 ) -> ft.Container:
-    row = ft.Row(
-        [
-            ft.Icon(
-                icon,
-                size=18,
-                color=TEXT if selected else MUTED,
-            ),
+    icon_control = ft.Icon(
+        icon,
+        size=18,
+        color=TEXT if selected else MUTED,
+    )
+    label_control = ft.Text(
+        label,
+        size=14,
+        weight=(
+            ft.FontWeight.W_600
+            if selected
+            else ft.FontWeight.NORMAL
+        ),
+        color=TEXT if selected else MUTED,
+        expand=True,
+        no_wrap=True,
+        max_lines=1,
+        overflow=ft.TextOverflow.ELLIPSIS,
+    )
+    for animated_control in (icon_control, label_control):
+        animated_control.offset = ft.Offset(0, 0)
+        animated_control.animate_offset = ft.Animation(
+            180,
+            ft.AnimationCurve.EASE_OUT,
+        )
+    row_controls: list[ft.Control] = [icon_control, label_control]
+    if shortcut is not None:
+        row_controls.append(
             ft.Text(
-                label,
-                size=14,
-                weight=(
-                    ft.FontWeight.W_600
-                    if selected
-                    else ft.FontWeight.NORMAL
-                ),
+                shortcut,
+                size=9,
                 color=TEXT if selected else MUTED,
-            ),
-        ],
+            )
+        )
+    row = ft.Row(
+        row_controls,
         spacing=12,
         vertical_alignment=ft.CrossAxisAlignment.CENTER,
     )
-    content: ft.Control = row
-    if shortcut is not None:
-        content = ft.Stack(
-            [
-                row,
-                ft.Container(
-                    content=ft.Text(
-                        shortcut,
-                        size=9,
-                        color=TEXT if selected else MUTED,
-                    ),
-                    right=-12,
-                    bottom=0,
-                ),
-            ],
-            clip_behavior=ft.ClipBehavior.NONE,
-        )
     return ft.Container(
-        content=content,
+        content=row,
         padding=ft.Padding.symmetric(horizontal=14, vertical=12),
         bgcolor=LIGHT_PALETTE["selected"] if selected else None,
         border=ft.Border.all(1, ft.Colors.TRANSPARENT),
@@ -172,12 +180,12 @@ def navigation_item_row(item: ft.Container) -> ft.Row | None:
     return content if isinstance(content, ft.Row) else None
 
 
-def navigation_item_shortcut(item: ft.Container) -> ft.Container | None:
-    content = item.content
-    if not isinstance(content, ft.Stack) or len(content.controls) < 2:
+def navigation_item_shortcut(item: ft.Container) -> ft.Text | None:
+    row = navigation_item_row(item)
+    if row is None or len(row.controls) < 3:
         return None
-    badge = content.controls[1]
-    return badge if isinstance(badge, ft.Container) else None
+    badge = row.controls[2]
+    return badge if isinstance(badge, ft.Text) else None
 
 
 def panel(
@@ -252,7 +260,7 @@ def create_app(page: ft.Page) -> None:
         ("registrations", "Inscrições"),
         ("bibs", "Dorsais"),
         ("results", "Classificações"),
-        ("categories", "Escalões e apuramentos"),
+        ("categories", "Escalões"),
         ("csv-tools", "Importar e exportar"),
         ("settings", "Definições"),
     ]
@@ -284,6 +292,8 @@ def create_app(page: ft.Page) -> None:
         for section_key, shortcut in section_shortcuts.items()
     }
     text_input_focused = False
+    last_escape_time = 0.0
+    current_table_spacing: tuple[int, int] | None = None
 
     def set_text_input_focused(focused: bool) -> None:
         nonlocal text_input_focused
@@ -292,6 +302,21 @@ def create_app(page: ft.Page) -> None:
     section_descriptions: dict[str, str] = {}
 
     section_content = ft.Column(expand=True, spacing=10, scroll=ft.ScrollMode.AUTO)
+    section_body = ft.Container(
+        content=None,
+        opacity=1,
+        offset=ft.Offset(0, 0),
+        animate_opacity=ft.Animation(
+            SECTION_TRANSITION_DURATION,
+            ft.AnimationCurve.EASE_OUT,
+        ),
+        animate_offset=ft.Animation(
+            SECTION_TRANSITION_DURATION,
+            ft.AnimationCurve.EASE_OUT,
+        ),
+    )
+    section_transition_generation = 0
+    section_transition_last_change = 0.0
     page_title = ft.Text(
         "",
         size=25,
@@ -324,14 +349,36 @@ def create_app(page: ft.Page) -> None:
         visible=False,
     )
 
-    def create_menu_button(tooltip: str) -> ft.Container:
-        return ft.Container(
+    def create_menu_button(
+        tooltip: str,
+    ) -> tuple[ft.Container, list[ft.Container]]:
+        lines = [
+            ft.Container(
+                width=18,
+                height=2,
+                bgcolor=TEXT,
+                border_radius=1,
+                rotate=ft.Rotate(0),
+                animate_rotation=ft.Animation(
+                    200,
+                    ft.AnimationCurve.EASE_IN_OUT,
+                ),
+                offset=ft.Offset(0, 0),
+                animate_offset=ft.Animation(
+                    200,
+                    ft.AnimationCurve.EASE_IN_OUT,
+                ),
+                opacity=1,
+                animate_opacity=ft.Animation(
+                    140,
+                    ft.AnimationCurve.EASE_OUT,
+                ),
+            )
+            for _ in range(3)
+        ]
+        button = ft.Container(
             content=ft.Column(
-                [
-                    ft.Container(width=18, height=2, bgcolor=TEXT, border_radius=1),
-                    ft.Container(width=18, height=2, bgcolor=TEXT, border_radius=1),
-                    ft.Container(width=18, height=2, bgcolor=TEXT, border_radius=1),
-                ],
+                lines,
                 spacing=4,
                 tight=True,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
@@ -343,9 +390,22 @@ def create_app(page: ft.Page) -> None:
             tooltip=tooltip,
             on_click=None,
         )
+        return button, lines
 
-    sidebar_menu_button = create_menu_button("Fechar menu")
-    content_menu_button = create_menu_button("Abrir menu")
+    def animate_menu_icon(lines: list[ft.Container], opened: bool) -> None:
+        angle = math.pi / 4 if opened else 0
+        lines[0].rotate = ft.Rotate(angle)
+        lines[0].offset = ft.Offset(0, 3 if opened else 0)
+        lines[1].opacity = 0 if opened else 1
+        lines[2].rotate = ft.Rotate(-angle)
+        lines[2].offset = ft.Offset(0, -3 if opened else 0)
+
+    sidebar_menu_button, sidebar_menu_lines = create_menu_button(
+        "Fechar menu"
+    )
+    content_menu_button, content_menu_lines = create_menu_button(
+        "Abrir menu"
+    )
     content_menu_button.visible = False
 
     def create_navigation_item(key: str, label: str) -> ft.Container:
@@ -363,9 +423,17 @@ def create_app(page: ft.Page) -> None:
                 1,
                 palette["primary"] if hovering else ft.Colors.TRANSPARENT,
             )
+            badge = navigation_item_shortcut(item)
             row = navigation_item_row(item)
             if row is not None:
                 for child in row.controls:
+                    if child is badge:
+                        continue
+                    if isinstance(child, (ft.Icon, ft.Text)):
+                        child.offset = ft.Offset(
+                            NAV_HOVER_SLIDE if hovering else 0,
+                            0,
+                        )
                     if isinstance(child, ft.Icon):
                         child.color = (
                             palette["primary"]
@@ -378,9 +446,8 @@ def create_app(page: ft.Page) -> None:
                             if hovering or selected
                             else palette["muted"]
                         )
-            badge = navigation_item_shortcut(item)
-            if badge is not None and isinstance(badge.content, ft.Text):
-                badge.content.color = (
+            if badge is not None:
+                badge.color = (
                     palette["primary"]
                     if hovering or selected
                     else palette["muted"]
@@ -405,6 +472,42 @@ def create_app(page: ft.Page) -> None:
         visible=False,
         spacing=4,
     )
+
+    wheel_accumulated_delta = 0.0
+    wheel_last_navigation = 0.0
+
+    def handle_sidebar_wheel(event: ft.Event[ft.GestureDetector]) -> None:
+        """Cycle through sections when the wheel is used over the sidebar."""
+        nonlocal wheel_accumulated_delta, wheel_last_navigation
+        if login_page_active or dialog_is_open():
+            wheel_accumulated_delta = 0.0
+            return
+        delta = event.scroll_delta.y
+        if not delta:
+            return
+        if wheel_accumulated_delta and (delta > 0) != (
+            wheel_accumulated_delta > 0
+        ):
+            wheel_accumulated_delta = 0.0
+        wheel_accumulated_delta += delta
+        if abs(wheel_accumulated_delta) < SECTION_WHEEL_STEP:
+            return
+        now = monotonic()
+        if now - wheel_last_navigation < SECTION_WHEEL_INTERVAL:
+            return
+        direction = 1 if wheel_accumulated_delta > 0 else -1
+        wheel_accumulated_delta = 0.0
+        section_keys = [section_key for section_key, _ in sections]
+        current_index = (
+            section_keys.index(current_section)
+            if current_section in section_keys
+            else 0
+        )
+        target_index = current_index + direction
+        if not 0 <= target_index < len(section_keys):
+            return
+        wheel_last_navigation = now
+        show_section(section_keys[target_index])
 
     sidebar_contents = ft.Column(
         [
@@ -469,14 +572,21 @@ def create_app(page: ft.Page) -> None:
         height=60,
         alignment=ft.Alignment.CENTER_LEFT,
         border_radius=10,
+        animate=ft.Animation(220, ft.AnimationCurve.EASE_IN_OUT),
     )
     collapsed_sidebar_spacer = ft.Container(expand=True, visible=False)
+
+    sidebar_navigation = ft.GestureDetector(
+        content=sidebar_contents,
+        on_scroll=handle_sidebar_wheel,
+        expand=True,
+    )
 
     sidebar = ft.Container(
         content=ft.Column(
             [
                 sidebar_menu_button,
-                sidebar_contents,
+                sidebar_navigation,
                 collapsed_sidebar_spacer,
                 profile_button,
             ],
@@ -487,6 +597,8 @@ def create_app(page: ft.Page) -> None:
         padding=20,
         bgcolor=SIDEBAR,
         visible=False,
+        clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        animate=ft.Animation(220, ft.AnimationCurve.EASE_IN_OUT),
     )
 
     content_container = ft.Container(
@@ -506,8 +618,8 @@ def create_app(page: ft.Page) -> None:
             ft.DataColumn(ft.Text("", size=13, color=MUTED)),
         ],
         rows=[],
-        column_spacing=22,
-        horizontal_margin=12,
+        column_spacing=30,
+        horizontal_margin=18,
         heading_row_height=52,
         data_row_min_height=54,
         data_row_max_height=60,
@@ -609,7 +721,6 @@ def create_app(page: ft.Page) -> None:
     def set_table_layout(compact: bool) -> None:
         nonlocal compact_table
         compact_table = compact
-        event_table.column_spacing = 18 if compact else 24
         if compact:
             event_table.columns = [
                 ft.DataColumn(ft.Text("Data", size=13, color=MUTED)),
@@ -991,6 +1102,16 @@ def create_app(page: ft.Page) -> None:
             page.pop_dialog()
             load_provas()
 
+        for field in (
+            anolectivo,
+            concelho,
+            escola,
+            data_prova,
+            hora_inicio,
+            hora_final,
+        ):
+            field.on_submit = save_prova
+
         page.show_dialog(
             ft.AlertDialog(
                 modal=True,
@@ -1233,9 +1354,12 @@ def create_app(page: ft.Page) -> None:
                 selected = section_key == current_section
                 item.bgcolor = next_palette["selected"] if selected else None
                 item.border = ft.Border.all(1, ft.Colors.TRANSPARENT)
+                badge = navigation_item_shortcut(item)
                 row = navigation_item_row(item)
                 if row is not None:
                     for child in row.controls:
+                        if child is badge:
+                            continue
                         if isinstance(child, ft.Icon):
                             child.color = (
                                 next_palette["primary"]
@@ -1253,9 +1377,8 @@ def create_app(page: ft.Page) -> None:
                                 if selected
                                 else ft.FontWeight.NORMAL
                             )
-                badge = navigation_item_shortcut(item)
-                if badge is not None and isinstance(badge.content, ft.Text):
-                    badge.content.color = (
+                if badge is not None:
+                    badge.color = (
                         next_palette["primary"]
                         if selected
                         else next_palette["muted"]
@@ -2699,8 +2822,22 @@ def create_app(page: ft.Page) -> None:
 
         return ft.Column(layout, spacing=20, tight=True)
 
+    async def animate_section_in(generation: int) -> None:
+        await asyncio.sleep(0.016)
+        if generation != section_transition_generation:
+            return
+        section_body.opacity = 1
+        section_body.offset = ft.Offset(0, 0)
+        section_body.update()
+        await section_content.scroll_to(
+            offset=0,
+            duration=SECTION_TRANSITION_DURATION,
+            curve=ft.AnimationCurve.EASE_OUT,
+        )
+
     def show_section(key: str) -> None:
-        nonlocal current_section
+        nonlocal current_section, section_transition_generation
+        nonlocal section_transition_last_change
         current_section = key
         set_text_input_focused(False)
         selected_section = next(section for section in sections if section[0] == key)
@@ -2714,9 +2851,12 @@ def create_app(page: ft.Page) -> None:
             for item in navigation_items.get(section_key, []):
                 selected = section_key == key
                 item.bgcolor = palette["selected"] if selected else None
+                badge = navigation_item_shortcut(item)
                 row = navigation_item_row(item)
                 if row is not None:
                     for child in row.controls:
+                        if child is badge:
+                            continue
                         if isinstance(child, ft.Icon):
                             child.color = (
                                 palette["primary"]
@@ -2732,9 +2872,8 @@ def create_app(page: ft.Page) -> None:
                                 if selected
                                 else ft.FontWeight.NORMAL
                             )
-                badge = navigation_item_shortcut(item)
-                if badge is not None and isinstance(badge.content, ft.Text):
-                    badge.content.color = (
+                if badge is not None:
+                    badge.color = (
                         palette["primary"] if selected else palette["muted"]
                     )
 
@@ -2951,13 +3090,25 @@ def create_app(page: ft.Page) -> None:
                 padding=22,
             )
 
+        section_transition_generation += 1
+        generation = section_transition_generation
+        now = monotonic()
+        rapid_navigation = (
+            now - section_transition_last_change
+            < SECTION_TRANSITION_DURATION / 1000
+        )
+        section_transition_last_change = now
+        section_body.opacity = 1 if rapid_navigation else 0
+        section_body.offset = ft.Offset(0, SECTION_TRANSITION_SLIDE)
+        section_body.content = content
         section_content.controls = [
             ft.Row([content_menu_button, page_title], spacing=8),
             mobile_navigation,
-            content,
+            section_body,
         ]
         apply_theme_colors(dark_theme_active, update_page=False)
         page.update()
+        page.run_task(animate_section_in, generation)
         if key == "provas":
             load_provas()
 
@@ -3245,6 +3396,7 @@ def create_app(page: ft.Page) -> None:
             show_section("overview")
 
         password_field.on_submit = submit_login
+        email_field.on_submit = submit_login
 
         login_button = ft.FilledButton(
             content="Entrar",
@@ -3356,7 +3508,25 @@ def create_app(page: ft.Page) -> None:
         apply_theme_colors(dark_theme_active, update_page=False)
         page.update()
 
+    def sync_table_spacing(column_spacing: int, horizontal_margin: int) -> None:
+        pending: list[object] = [section_content]
+        while pending:
+            control = pending.pop()
+            if isinstance(control, ft.DataTable):
+                control.column_spacing = column_spacing
+                control.horizontal_margin = horizontal_margin
+                continue
+            for attribute in ("content", "controls"):
+                children = getattr(control, attribute, None)
+                if isinstance(children, (list, tuple)):
+                    pending.extend(children)
+                elif children is not None and not isinstance(
+                    children, (str, bytes, int, float, bool)
+                ):
+                    pending.append(children)
+
     def apply_responsive_layout(width: float) -> None:
+        nonlocal current_table_spacing
         is_narrow = width < 900
         sidebar.visible = not is_narrow and not login_page_active
         sidebar.width = 260 if navigation_open else 84
@@ -3375,17 +3545,14 @@ def create_app(page: ft.Page) -> None:
                 row.spacing = 12 if navigation_open else 0
                 item.tooltip = None if navigation_open else text_control.value
                 item.padding = ft.Padding.symmetric(
-                    horizontal=14 if navigation_open else 10,
+                    horizontal=14 if navigation_open else 13,
                     vertical=12,
-                )
-                item.alignment = (
-                    ft.Alignment.CENTER_LEFT
-                    if navigation_open
-                    else ft.Alignment.CENTER
                 )
                 badge = navigation_item_shortcut(item)
                 if badge is not None:
                     badge.visible = navigation_open
+        animate_menu_icon(sidebar_menu_lines, navigation_open)
+        animate_menu_icon(content_menu_lines, navigation_open)
         demo_notice_container.visible = (
             demo_mode and navigation_open and not is_narrow and not login_page_active
         )
@@ -3414,6 +3581,11 @@ def create_app(page: ft.Page) -> None:
             - 38,
         )
         event_table.width = table_width
+        table_spacing = table_spacing_for_width(width)
+        event_table.column_spacing, event_table.horizontal_margin = table_spacing
+        if table_spacing != current_table_spacing:
+            current_table_spacing = table_spacing
+            sync_table_spacing(*table_spacing)
         if (width < 1050) != compact_table:
             set_table_layout(width < 1050)
             apply_theme_colors(dark_theme_active, update_page=False)
@@ -3499,11 +3671,22 @@ def create_app(page: ft.Page) -> None:
         )
 
     def handle_keyboard_shortcut(event: ft.KeyboardEvent) -> None:
+        nonlocal last_escape_time
+        key = (event.key or "").strip()
+        if key == "Escape":
+            now = monotonic()
+            if now - last_escape_time < 0.25:
+                return
+            last_escape_time = now
+            if dialog_is_open():
+                page.pop_dialog()
+                page.update()
+            return
         if login_page_active or text_input_focused or dialog_is_open():
             return
         if event.ctrl or event.alt or event.meta or event.shift:
             return
-        target_section = section_keys_by_shortcut.get((event.key or "").strip())
+        target_section = section_keys_by_shortcut.get(key)
         if target_section is None or target_section == current_section:
             return
         show_section(target_section)

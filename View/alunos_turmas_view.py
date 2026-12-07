@@ -416,9 +416,29 @@ def build_alunos_turmas_view(
         feedback = ft.Text("", size=12, color=palette["error"], visible=False)
 
         def save_student(_event: object) -> None:
+            number_text = (process_number.value or "").strip()
+            if not number_text.isdigit():
+                show_temporary_feedback(
+                    page,
+                    feedback,
+                    "Introduza um número de processo válido.",
+                )
+                page.update()
+                return
             try:
-                number = int(process_number.value or "")
-                parsed_birth_date = date.fromisoformat(birth_date.value or "")
+                parsed_birth_date = date.fromisoformat(
+                    (birth_date.value or "").strip()
+                )
+            except ValueError:
+                show_temporary_feedback(
+                    page,
+                    feedback,
+                    "Introduza a data de nascimento no formato AAAA-MM-DD.",
+                )
+                page.update()
+                return
+            try:
+                number = int(number_text)
                 turma_id = int(student_class.value) if student_class.value else None
                 values = (
                     number,
@@ -452,6 +472,9 @@ def build_alunos_turmas_view(
             page.pop_dialog()
             load_records()
             page.update()
+
+        for field in (process_number, name, birth_date):
+            field.on_submit = save_student
 
         page.show_dialog(
             ft.AlertDialog(
@@ -503,8 +526,17 @@ def build_alunos_turmas_view(
         feedback = ft.Text("", size=12, color=palette["error"], visible=False)
 
         def save_class(_event: object) -> None:
+            year_text = (school_year.value or "").strip()
+            if not year_text.isdigit():
+                show_temporary_feedback(
+                    page,
+                    feedback,
+                    "Introduza um ano escolar válido.",
+                )
+                page.update()
+                return
             try:
-                year = int(school_year.value or "")
+                year = int(year_text)
                 letter = class_letter.value or ""
                 if turma is None:
                     controller.criar_turma(year, letter)
@@ -531,6 +563,9 @@ def build_alunos_turmas_view(
             page.pop_dialog()
             load_records()
             page.update()
+
+        for field in (school_year, class_letter):
+            field.on_submit = save_class
 
         page.show_dialog(
             ft.AlertDialog(

@@ -26,6 +26,17 @@ Record = TypeVar("Record")
 RecordKey = TypeVar("RecordKey", bound=Hashable)
 
 
+def table_spacing_for_width(width: float) -> tuple[int, int]:
+    """Return (column spacing, side margin) for tables at the given width."""
+    if width < 1050:
+        return 22, 18
+    if width < 1500:
+        return 30, 18
+    if width < 2000:
+        return 34, 20
+    return 38, 24
+
+
 def _dropdown(
     label: str,
     options: Sequence[tuple[str, str]],
@@ -100,6 +111,10 @@ def _show_form(
     on_save: Callable[[object], None],
     width: int = 420,
 ) -> None:
+    for control in controls:
+        if isinstance(control, ft.TextField):
+            control.on_submit = on_save
+
     page.show_dialog(
         ft.AlertDialog(
             modal=True,
@@ -169,6 +184,9 @@ def _build_management_table(
     selection_mode = False
     has_id_column = bool(columns) and columns[0].strip().casefold() == "id"
     visible_columns = columns[1:] if hide_ids and has_id_column else columns
+    column_spacing, horizontal_margin = table_spacing_for_width(
+        page.width or page.window.width or 1440
+    )
     table = ft.DataTable(
         columns=[
             ft.DataColumn(ft.Text(title, size=13, color=palette["muted"]))
@@ -177,8 +195,8 @@ def _build_management_table(
         + [ft.DataColumn(ft.Text("", size=13, color=palette["muted"]))],
         rows=[],
         bgcolor=palette["surface"],
-        column_spacing=22,
-        horizontal_margin=12,
+        column_spacing=column_spacing,
+        horizontal_margin=horizontal_margin,
         heading_row_height=52,
         data_row_min_height=54,
         data_row_max_height=60,
