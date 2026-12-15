@@ -2588,42 +2588,54 @@ def create_app(page: ft.Page) -> None:
             ordered: list[str],
             counts: dict[str, int],
             colors: dict[str, str],
-        ) -> ft.Control:
+            progress: float = 1.0,
+        ) -> tuple[ft.Control, Callable[[float], None]]:
             ring_size = 132
             thickness = 14
             cutout = ring_size - (thickness + 2) * 2 - thickness
             start_angle = -math.pi / 2
             gap = 0.03 if len(ordered) > 1 else 0.0
-            shapes: list[cv.Shape] = []
-            if total <= 0:
-                shapes.append(
-                    cv.Arc(
-                        x=thickness + 2,
-                        y=thickness + 2,
-                        width=ring_size - (thickness + 2) * 2,
-                        height=ring_size - (thickness + 2) * 2,
-                        start_angle=start_angle,
-                        sweep_angle=2 * math.pi,
-                        paint=ft.Paint(
-                            color=palette["selected"],
-                            stroke_width=thickness,
-                            style=ft.PaintingStyle.STROKE,
-                            stroke_cap=ft.StrokeCap.BUTT,
-                            anti_alias=True,
-                        ),
-                    )
-                )
-            else:
-                angle = start_angle
-                for estado in ordered:
-                    fraction = counts[estado] / total
-                    sweep = max(fraction * 2 * math.pi - gap, 0.01)
+            ring_span = ring_size - (thickness + 2) * 2
+
+            def build_shapes(value: float) -> list[cv.Shape]:
+                value = max(0.0, min(value, 1.0))
+                shapes: list[cv.Shape] = []
+                if total <= 0:
+                    if value <= 0:
+                        return shapes
                     shapes.append(
                         cv.Arc(
                             x=thickness + 2,
                             y=thickness + 2,
-                            width=ring_size - (thickness + 2) * 2,
-                            height=ring_size - (thickness + 2) * 2,
+                            width=ring_span,
+                            height=ring_span,
+                            start_angle=start_angle,
+                            sweep_angle=2 * math.pi * value,
+                            paint=ft.Paint(
+                                color=palette["selected"],
+                                stroke_width=thickness,
+                                style=ft.PaintingStyle.STROKE,
+                                stroke_cap=ft.StrokeCap.ROUND,
+                                anti_alias=True,
+                            ),
+                        )
+                    )
+                    return shapes
+                if value <= 0:
+                    return shapes
+                angle = start_angle
+                for estado in ordered:
+                    fraction = counts[estado] / total
+                    sweep = max(
+                        fraction * 2 * math.pi * value - gap * value,
+                        0.01,
+                    )
+                    shapes.append(
+                        cv.Arc(
+                            x=thickness + 2,
+                            y=thickness + 2,
+                            width=ring_span,
+                            height=ring_span,
                             start_angle=angle,
                             sweep_angle=sweep,
                             paint=ft.Paint(
@@ -2636,13 +2648,33 @@ def create_app(page: ft.Page) -> None:
                         )
                     )
                     angle += fraction * 2 * math.pi
-            return ft.Stack(
+                return shapes
+
+            canvas = cv.Canvas(
+                shapes=build_shapes(progress),
+                width=ring_size,
+                height=ring_size,
+            )
+            total_text = ft.Text(
+                str(round(total * progress)),
+                size=22,
+                weight=ft.FontWeight.W_600,
+                color=palette["text"],
+            )
+
+            def apply_progress(value: float) -> None:
+                canvas.shapes = build_shapes(value)
+                if total <= 0:
+                    canvas.opacity = max(0.0, min(value, 1.0))
+                canvas.update()
+                text_value = str(round(total * value))
+                if total_text.value != text_value:
+                    total_text.value = text_value
+                    total_text.update()
+
+            donut = ft.Stack(
                 [
-                    cv.Canvas(
-                        shapes=shapes,
-                        width=ring_size,
-                        height=ring_size,
-                    ),
+                    canvas,
                     ft.Container(
                         width=cutout,
                         height=cutout,
@@ -2651,12 +2683,7 @@ def create_app(page: ft.Page) -> None:
                         alignment=ft.Alignment.CENTER,
                         content=ft.Column(
                             [
-                                ft.Text(
-                                    str(total),
-                                    size=22,
-                                    weight=ft.FontWeight.W_600,
-                                    color=palette["text"],
-                                ),
+                                total_text,
                                 ft.Text(
                                     "inscrição" if total == 1 else "inscrições",
                                     size=10,
@@ -2673,8 +2700,12 @@ def create_app(page: ft.Page) -> None:
                 height=ring_size,
                 alignment=ft.Alignment.CENTER,
             )
+            return donut, apply_progress
 
-        def build_estado_chart(prova_key: str) -> ft.Control:
+        def build_estado_chart(
+            prova_key: str,
+            progress: float = 1.0,
+        ) -> tuple[ft.Control, Callable[[float], None]]:
             if prova_key and prova_key != "all":
                 selected = [
                     inscricao
@@ -2719,14 +2750,16 @@ def create_app(page: ft.Page) -> None:
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     )
                 )
-            return ft.Row(
+            donut, apply_progress = build_estado_donut(
+                total,
+                donut_estados,
+                counts,
+                colors,
+                progress,
+            )
+            chart = ft.Row(
                 [
-                    build_estado_donut(
-                        total,
-                        donut_estados,
-                        counts,
-                        colors,
-                    ),
+                    donut,
                     ft.Column(
                         legend_rows,
                         spacing=10,
@@ -2737,14 +2770,63 @@ def create_app(page: ft.Page) -> None:
                 spacing=20,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             )
+            return chart, apply_progress
 
-        estado_chart_holder = ft.Container(content=build_estado_chart("all"))
+        chart_animation_state = {"generation": 0}
+        estado_chart_holder = ft.Container()
+
+        def estado_chart_attached() -> bool:
+            try:
+                return estado_chart_holder.page is not None
+            except RuntimeError:
+                return False
+
+        async def animate_estado_chart(
+            generation: int,
+            apply_progress: Callable[[float], None],
+        ) -> None:
+            await asyncio.sleep(0.016)
+            if generation != chart_animation_state["generation"]:
+                return
+            if not estado_chart_attached():
+                return
+            loop = asyncio.get_running_loop()
+            started = loop.time()
+            duration = 0.65
+            while True:
+                elapsed = loop.time() - started
+                t = min(elapsed / duration, 1.0)
+                if generation != chart_animation_state["generation"]:
+                    return
+                if not estado_chart_attached():
+                    return
+                eased = 1 - (1 - t) ** 3
+                apply_progress(eased)
+                if t >= 1.0:
+                    return
+                await asyncio.sleep(0.016)
+
+        def start_estado_chart_animation(
+            apply_progress: Callable[[float], None],
+        ) -> None:
+            chart_animation_state["generation"] += 1
+            page.run_task(
+                animate_estado_chart,
+                chart_animation_state["generation"],
+                apply_progress,
+            )
+
+        initial_chart, initial_apply_progress = build_estado_chart("all", 0.0)
+        estado_chart_holder.content = initial_chart
 
         def update_estado_chart(event: ft.Event[ft.Dropdown]) -> None:
-            estado_chart_holder.content = build_estado_chart(
-                str(event.control.value or "all")
+            chart, apply_progress = build_estado_chart(
+                str(event.control.value or "all"),
+                0.0,
             )
+            estado_chart_holder.content = chart
             estado_chart_holder.update()
+            start_estado_chart_animation(apply_progress)
 
         prova_filter = ft.Dropdown(
             label="Prova",
@@ -2820,6 +2902,7 @@ def create_app(page: ft.Page) -> None:
                 ),
             ]
 
+        start_estado_chart_animation(initial_apply_progress)
         return ft.Column(layout, spacing=20, tight=True)
 
     async def animate_section_in(generation: int) -> None:

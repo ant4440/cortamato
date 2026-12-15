@@ -93,20 +93,20 @@ Os comandos seguintes podem usar diretamente o executável do ambiente virtual.
 Para uma instalação nova, execute por esta ordem:
 
 ```text
-SQL/cortamatov0.5.sql
-SQL/seedv0.5.sql
+SQL/cortamatov0.75.sql
+SQL/seedv0.75.sql
 ```
 
 Exemplo no cliente MySQL:
 
 ```sql
-SOURCE C:/Users/AEPBS/Downloads/cortamato-main/SQL/cortamatov0.5.sql;
-SOURCE C:/Users/AEPBS/Downloads/cortamato-main/SQL/seedv0.5.sql;
+SOURCE C:/Users/AEPBS/Downloads/cortamato-main/SQL/cortamatov0.75.sql;
+SOURCE C:/Users/AEPBS/Downloads/cortamato-main/SQL/seedv0.75.sql;
 ```
 
-O script `cortamatov0.5.sql` elimina a base de dados `cortamato` antes de a recriar. Não o execute numa instalação que contenha dados válidos.
+O script `cortamatov0.75.sql` elimina a base de dados `cortamato` antes de a recriar. Não o execute numa instalação que contenha dados válidos.
 
-O script `seedv0.5.sql` adiciona utilizadores, perfis, turmas, alunos, provas, escalões e dados de demonstração. As contas são criadas com a palavra-passe provisória `x`.
+O script `seedv0.75.sql` adiciona utilizadores, perfis, turmas, alunos, provas, escalões e dados de demonstração. As contas são criadas com a palavra-passe provisória `x`.
 
 ### 4.3 Configurar a ligação MySQL
 
@@ -148,9 +148,9 @@ Também é possível abrir `main.py` no Visual Studio Code e executar o ficheiro
 - `utilizador_perfil`
 - `perfil_permissao`
 
-O modelo inclui os perfis `admin`, `professor`, `diretor_turma` e `secretariado`. O script de dados inicia atribuições de exemplo.
+O modelo inclui os perfis `admin`, `professor`, `diretor_turma`, `secretariado de inscrições`, `secretariado de meta` e `secretariado de partida`. O script de dados inicia atribuições de exemplo.
 
-O ficheiro `SQL/seedv0.5.sql` concede ao perfil `admin` todas as permissões existentes no script. O controlo de permissões no modelo SQL deve ser configurado por perfis, mas a aplicação atual autentica utilizadores ativos e não carrega nem aplica cada permissão por recurso em todas as operações da interface.
+O ficheiro `SQL/seedv0.75.sql` concede ao perfil `admin` todas as permissões existentes no script. O controlo de permissões no modelo SQL deve ser configurado por perfis, mas a aplicação atual autentica utilizadores ativos e não carrega nem aplica cada permissão por recurso em todas as operações da interface.
 
 ### 5.2 Estrutura escolar
 
@@ -407,7 +407,7 @@ O modo de demonstração é adequado a apresentação e validação visual, não
 - não publicar os valores das variáveis de ambiente;
 - restringir o utilizador MySQL às operações necessárias;
 - executar cópias de segurança antes de eliminar dados;
-- não executar `cortamatov0.5.sql` numa base de dados com dados.
+- não executar `cortamatov0.75.sql` numa base de dados com dados.
 
 ## 12. Testes
 
@@ -543,7 +543,7 @@ Algumas funções referidas no enunciado ainda dependem de desenvolvimento ou co
 - `docs/modeloERv0.2.png`: diagrama Entidade-Relação.
 - `docs/modeloRelacionalv0.1.png`: modelo relacional.
 - `docs/matrizPerfisPermissoesv1.0.xlsx`: perfis e permissões.
-- `SQL/cortamatov0.5.sql`: instalação nova.
-- `SQL/seedv0.5.sql`: dados iniciais.
+- `SQL/cortamatov0.75.sql`: instalação nova.
+- `SQL/seedv0.75.sql`: dados iniciais.
 - `SQL/migrate_apuramentos.sql`: migração dos apuramentos.
 - `tests/`: testes automatizados.

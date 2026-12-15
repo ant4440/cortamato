@@ -9,7 +9,13 @@ INSERT INTO utilizador (nome, email, password_hash, foto_perfil, ativo) VALUES
     ('Cristiano Ferreira', 'cristiano@escola.pt',  'x', 'cristiano.png', TRUE),
     ('Ana Professora',     'ana@escola.pt',        'x', NULL, TRUE);
 
-INSERT INTO perfil (nome) VALUES ('admin'), ('professor'), ('diretor_turma'), ('secretariado');
+INSERT INTO perfil (nome) VALUES
+    ('admin'),
+    ('professor'),
+    ('diretor_turma'),
+    ('secretariado de inscrições'),
+    ('secretariado de meta'),
+    ('secretariado de partida');
 
 INSERT INTO utilizador_perfil (utilizador_id, perfil_id) VALUES
     (1,1), (2,2), (2,3), (3,2), (3,4), (4,2);
@@ -84,7 +90,7 @@ INSERT INTO inscricao (idprova, numeroprocesso, estado, indicador_da) VALUES
 -- ---------------------------------------------------------------------------
 INSERT INTO inscricao (idprova, numeroprocesso, estado, indicador_da, funcao) VALUES
     (1, 10011, 'organizacao', FALSE, 'juiz'),
-    (1, 10012, 'organizacao', FALSE, 'secretariado');
+    (1, 10012, 'organizacao', FALSE, 'secretariado de inscrições');
 
 -- ---------------------------------------------------------------------------
 -- Dorsais (sem coluna entregue_em)
