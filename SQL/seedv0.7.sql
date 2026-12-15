@@ -109,12 +109,9 @@ INSERT INTO desclassificacao (inscricao_id, hora, motivo) VALUES
     (9, '2026-11-12 10:05:00.000', 'Cortou caminho');
 
 -- ---------------------------------------------------------------------------
--- Classificações (Gerais e por Escalão)
+-- Classificações (por Escalão)
 -- ---------------------------------------------------------------------------
 INSERT INTO classificacao (inscricao_id, prova_id, escalao_id, posicao) VALUES
-    -- Gerais
-    (6, 1, NULL, 1), (2, 1, NULL, 2), (4, 1, NULL, 3), (1, 1, NULL, 4),
-    (7, 1, NULL, 5), (5, 1, NULL, 6), (3, 1, NULL, 7), (8, 1, NULL, 8),
     -- Infantis F
     (3, 1, 1, 1), (1, 1, 1, 2), (5, 1, 1, 3), (7, 1, 1, 4),
     -- Infantis M

@@ -96,6 +96,44 @@ def _build_prova_filter(
     )
 
 
+def _build_escalao_filter(
+    page: ft.Page,
+    controller: CompetitionRecordsController,
+) -> ft.Dropdown:
+    try:
+        escaloes = controller.listar_escaloes()
+    except ConnectionError:
+        logger.exception("Could not load age groups for the classification filter")
+        page.show_dialog(
+            ft.AlertDialog(
+                modal=True,
+                title="Não foi possível carregar os escalões",
+                content=ft.Text(
+                    "Não foi possível carregar a lista de escalões para o filtro."
+                ),
+                actions=[
+                    ft.TextButton(
+                        content="Fechar",
+                        on_click=lambda _event: page.pop_dialog(),
+                    )
+                ],
+            )
+        )
+        escaloes = []
+
+    designacoes = sorted({item.designacao for item in escaloes}, key=str.casefold)
+    return _dropdown(
+        "Filtrar por escalão",
+        [(designacao, designacao) for designacao in designacoes],
+        value=(
+            "Infantis A Femininos"
+            if "Infantis A Femininos" in designacoes
+            else ""
+        ),
+        width=300,
+    )
+
+
 def _parse_int(value: str | None, label: str) -> int:
     try:
         return int(value or "")
@@ -177,6 +215,8 @@ def _build_management_table(
     read_only: bool = False,
     prova_filter: ft.Dropdown | None = None,
     record_prova_id: Callable[[Record], int] | None = None,
+    escalao_filter: ft.Dropdown | None = None,
+    record_escalao: Callable[[Record], str] | None = None,
     hide_ids: bool = False,
 ) -> ft.Control:
     records: list[Record] = []
@@ -242,12 +282,22 @@ def _build_management_table(
 
     def visible_records() -> list[Record]:
         selected_prova = prova_filter.value if prova_filter is not None else None
-        if not selected_prova or record_prova_id is None:
-            return records
+        selected_escalao = (
+            escalao_filter.value if escalao_filter is not None else None
+        )
         return [
             record
             for record in records
-            if str(record_prova_id(record)) == selected_prova
+            if (
+                not selected_prova
+                or record_prova_id is None
+                or str(record_prova_id(record)) == selected_prova
+            )
+            and (
+                not selected_escalao
+                or record_escalao is None
+                or record_escalao(record) == selected_escalao
+            )
         ]
 
     def build_rows() -> list[ft.DataRow]:
@@ -304,7 +354,7 @@ def _build_management_table(
         if update_page:
             page.update()
 
-    def update_prova_filter(_: object) -> None:
+    def update_table_filters(_: object) -> None:
         nonlocal selection_mode
         selection_mode = False
         selected_ids.clear()
@@ -411,7 +461,9 @@ def _build_management_table(
     cancel_button.on_click = cancel_selection
     refresh_button.on_click = lambda _event: refresh()
     if prova_filter is not None:
-        prova_filter.on_select = update_prova_filter
+        prova_filter.on_select = update_table_filters
+    if escalao_filter is not None:
+        escalao_filter.on_select = update_table_filters
     actions = (
         extra_actions(refresh)
         if extra_actions is not None and not read_only
@@ -439,8 +491,13 @@ def _build_management_table(
     )
     refresh(update_page=False)
     table_content: list[ft.Control] = []
-    if prova_filter is not None:
-        table_content.append(ft.Row([prova_filter]))
+    filters = [
+        item
+        for item in (prova_filter, escalao_filter)
+        if item is not None
+    ]
+    if filters:
+        table_content.append(ft.Row(filters, spacing=12))
     table_content.extend(
         [
             toolbar,
@@ -881,6 +938,7 @@ def build_classificacoes_view(
     hide_ids: bool = False,
 ) -> ft.Control:
     prova_filter = _build_prova_filter(page, provas_controller)
+    escalao_filter = _build_escalao_filter(page, controller)
 
     def open_form(
         classificacao: Classificacao | None,
@@ -924,9 +982,9 @@ def build_classificacoes_view(
             str(classificacao.inscricao_id) if classificacao else "",
         )
         category_field = _dropdown(
-            "Escalão (opcional)",
-            [("", "Geral")],
-            str(classificacao.escalao_id or "") if classificacao else "",
+            "Escalão",
+            [],
+            str(classificacao.escalao_id) if classificacao else "",
         )
 
         def update_dependent_options(event: object | None = None) -> None:
@@ -953,21 +1011,18 @@ def build_classificacoes_view(
             ):
                 registration_field.value = ""
             category_field.options = [
-                ft.DropdownOption(key="", text="Geral"),
-                *[
-                    ft.DropdownOption(
-                        key=str(item.id),
-                        text=item.designacao,
-                    )
-                    for item in escaloes
-                    if (
-                        current_prova_id is None
-                        or item.prova_id == current_prova_id
-                    )
-                ],
+                ft.DropdownOption(
+                    key=str(item.id),
+                    text=item.designacao,
+                )
+                for item in escaloes
+                if (
+                    current_prova_id is None
+                    or item.prova_id == current_prova_id
+                )
             ]
             valid_category_ids = {
-                option.key for option in category_field.options if option.key
+                option.key for option in category_field.options
             }
             if category_field.value and category_field.value not in valid_category_ids:
                 category_field.value = ""
@@ -1009,11 +1064,9 @@ def build_classificacoes_view(
                     raise ValueError(
                         "A inscrição selecionada não pertence à prova escolhida."
                     )
-                category_id = (
-                    _parse_int(category_field.value, "um escalão")
-                    if category_field.value
-                    else None
-                )
+                if not category_field.value:
+                    raise ValueError("Selecione um escalão válido.")
+                category_id = _parse_int(category_field.value, "um escalão")
                 position = _parse_int(position_field.value, "uma posição")
                 if classificacao is None:
                     controller.criar_classificacao(
@@ -1079,6 +1132,8 @@ def build_classificacoes_view(
         read_only=read_only,
         prova_filter=prova_filter,
         record_prova_id=lambda item: item.prova_id,
+        escalao_filter=escalao_filter,
+        record_escalao=lambda item: item.escalao,
         hide_ids=hide_ids,
     )
 
@@ -1265,8 +1320,8 @@ def build_categories_view(
             "escalão",
             "escalões",
             "Ainda não existem escalões registados.",
-            "As regras de apuramento e listas de partida associadas serão eliminadas; "
-            "as classificações manter-se-ão sem escalão.",
+            "As regras de apuramento, listas de partida e classificações "
+            "associadas serão eliminadas.",
             read_only=read_only,
             hide_ids=hide_ids,
         )

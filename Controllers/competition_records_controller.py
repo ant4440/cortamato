@@ -99,7 +99,7 @@ class CompetitionRecordsController:
         self,
         inscricao_id: int,
         prova_id: int,
-        escalao_id: int | None,
+        escalao_id: int,
         posicao: int,
     ) -> None:
         criar_classificacao(inscricao_id, prova_id, escalao_id, posicao)
@@ -109,7 +109,7 @@ class CompetitionRecordsController:
         idclassificacao: int,
         inscricao_id: int,
         prova_id: int,
-        escalao_id: int | None,
+        escalao_id: int,
         posicao: int,
     ) -> None:
         atualizar_classificacao(

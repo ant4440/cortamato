@@ -183,13 +183,13 @@ CREATE TABLE classificacao (
     id             INT AUTO_INCREMENT PRIMARY KEY,
     inscricao_id   INT NOT NULL,
     prova_id       INT NOT NULL,
-    escalao_id     INT NULL,
+    escalao_id     INT NOT NULL,
     posicao        INT NOT NULL,
     CONSTRAINT uq_classificacao_inscricao UNIQUE (inscricao_id, escalao_id),
     CONSTRAINT chk_classificacao_posicao  CHECK (posicao > 0),
     CONSTRAINT fk_classificacao_inscricao FOREIGN KEY (inscricao_id) REFERENCES inscricao(id) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_classificacao_prova FOREIGN KEY (prova_id) REFERENCES prova(idprova) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT fk_classificacao_escalao FOREIGN KEY (escalao_id) REFERENCES escalao(id) ON DELETE SET NULL ON UPDATE CASCADE
+    CONSTRAINT fk_classificacao_escalao FOREIGN KEY (escalao_id) REFERENCES escalao(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE regra_apuramento (

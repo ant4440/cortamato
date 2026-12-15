@@ -8,6 +8,7 @@ from Controllers.competition_records_controller import (
     CompetitionRecordsController,
 )
 from Controllers.provas_controller import ProvasController
+from Controllers.responsaveis_controller import ResponsaveisController
 from Model.alunos_turmas import Aluno, Turma
 from Model.competition_records import (
     Apurado,
@@ -18,6 +19,7 @@ from Model.competition_records import (
     RegraApuramento,
 )
 from Model.provas import Prova
+from Model.responsaveis import Perfil, Responsavel
 
 
 def _read_only() -> NoReturn:
@@ -140,6 +142,11 @@ class DemoData:
                 1, 3, 1, "confirmado", "Beatriz Almeida", 1001,
                 self.prova_label(3), self.prova_label(1), "Infantis femininos", 1,
             ),
+        ]
+        self.responsaveis = [
+            Responsavel(1, "Ana Ferreira", "ana.ferreira@exemplo.pt", True, "admin"),
+            Responsavel(2, "Rui Costa", "rui.costa@exemplo.pt", True, "professor"),
+            Responsavel(3, "Marta Silva", "marta.silva@exemplo.pt", False, "secretariado"),
         ]
 
     def prova_label(self, prova_id: int) -> str:
@@ -383,7 +390,7 @@ class DemoCompetitionRecordsController(CompetitionRecordsController):
         self,
         inscricao_id: int,
         prova_id: int,
-        escalao_id: int | None,
+        escalao_id: int,
         posicao: int,
     ) -> None:
         _read_only()
@@ -393,7 +400,7 @@ class DemoCompetitionRecordsController(CompetitionRecordsController):
         idclassificacao: int,
         inscricao_id: int,
         prova_id: int,
-        escalao_id: int | None,
+        escalao_id: int,
         posicao: int,
     ) -> None:
         _read_only()
@@ -458,4 +465,26 @@ class DemoCompetitionRecordsController(CompetitionRecordsController):
         prova_destino_id: int,
         estado: str,
     ) -> None:
+        _read_only()
+
+
+class DemoResponsaveisController(ResponsaveisController):
+    """Provides fictitious accounts without accessing MySQL."""
+
+    def __init__(self, data: DemoData) -> None:
+        self._data = data
+
+    def listar_responsaveis(self) -> list[Responsavel]:
+        return list(self._data.responsaveis)
+
+    def listar_perfis(self) -> list[Perfil]:
+        return []
+
+    def criar_responsavel(self, nome, email, password, idperfil) -> None:
+        _read_only()
+
+    def definir_ativo(self, idutilizador, ativo) -> None:
+        _read_only()
+
+    def redefinir_password(self, idutilizador, password) -> None:
         _read_only()

@@ -9,12 +9,17 @@ from time import monotonic
 from collections.abc import Callable
 from io import BytesIO
 from pathlib import Path
+import sys
 from uuid import uuid4
 
 import flet as ft
 import flet.canvas as cv
 import flet_video as ftv
 from PIL import Image, ImageOps
+
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
 
 from Controllers.alunos_turmas_controller import AlunosTurmasController
 from Controllers.auth_controller import AuthController
@@ -26,8 +31,10 @@ from Controllers.demo_controllers import (
     DemoCompetitionRecordsController,
     DemoData,
     DemoProvasController,
+    DemoResponsaveisController,
 )
 from Controllers.provas_controller import ProvasController
+from Controllers.responsaveis_controller import ResponsaveisController
 from Model.auth import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, is_valid_email
 from Model.competition_records import Inscricao
 from Model.provas import Prova
@@ -44,12 +51,13 @@ from View.data_tools_view import build_csv_tools_view
 from View.feedback import dismiss_temporary_dialog, show_temporary_feedback
 
 from View.image_crop import create_square_crop_canvas, minimum_crop_zoom
+from View.profile_photos import PROFILE_PHOTOS_DIRECTORY, profile_photo_source
+from View.responsaveis_view import build_responsaveis_view
 
 
 logger = logging.getLogger(__name__)
 
 VIEW_DIRECTORY = Path(__file__).resolve().parent
-PROFILE_PHOTOS_DIRECTORY = Path.home() / ".cortamato" / "profile_photos"
 LOGIN_VIDEO_PATH = VIEW_DIRECTORY / "cortandoMato.mp4"
 LOGIN_LOGO_PATH = VIEW_DIRECTORY / "AEPBS_Horizontal_Branco.png"
 
@@ -262,6 +270,7 @@ def create_app(page: ft.Page) -> None:
         ("results", "Classificações"),
         ("categories", "Escalões"),
         ("csv-tools", "Importar e exportar"),
+        ("responsaveis", "Responsáveis"),
         ("settings", "Definições"),
     ]
 
@@ -274,6 +283,7 @@ def create_app(page: ft.Page) -> None:
         "results": ft.Icons.LEADERBOARD_OUTLINED,
         "categories": ft.Icons.CATEGORY_OUTLINED,
         "csv-tools": ft.Icons.IMPORT_EXPORT,
+        "responsaveis": ft.Icons.MANAGE_ACCOUNTS_OUTLINED,
         "settings": ft.Icons.SETTINGS_OUTLINED,
     }
     section_shortcuts = {
@@ -285,6 +295,7 @@ def create_app(page: ft.Page) -> None:
         "results": "6",
         "categories": "7",
         "csv-tools": "8",
+        "responsaveis": "9",
         "settings": "0",
     }
     section_keys_by_shortcut = {
@@ -928,7 +939,9 @@ def create_app(page: ft.Page) -> None:
     demo_provas_controller = DemoProvasController(demo_data)
     demo_alunos_turmas_controller = DemoAlunosTurmasController(demo_data)
     demo_competition_records_controller = DemoCompetitionRecordsController(demo_data)
+    demo_responsaveis_controller = DemoResponsaveisController(demo_data)
     auth_controller = AuthController()
+    responsaveis_controller = ResponsaveisController()
 
     def current_provas_controller() -> ProvasController | DemoProvasController:
         return demo_provas_controller if demo_mode else provas_controller
@@ -947,6 +960,14 @@ def create_app(page: ft.Page) -> None:
             demo_competition_records_controller
             if demo_mode
             else competition_records_controller
+        )
+
+    def current_responsaveis_controller(
+    ) -> ResponsaveisController | DemoResponsaveisController:
+        return (
+            demo_responsaveis_controller
+            if demo_mode
+            else responsaveis_controller
         )
 
     def load_provas(_: object | None = None) -> None:
@@ -1420,14 +1441,6 @@ def create_app(page: ft.Page) -> None:
     bind_settings_button_hover(change_email_button, lambda: False)
     bind_settings_button_hover(change_password_button, lambda: False)
     bind_settings_button_hover(edit_profile_name_button, lambda: False)
-
-    def profile_photo_source(photo_path: str | None) -> str | None:
-        if not photo_path:
-            return None
-        path = Path(photo_path)
-        if not path.is_absolute():
-            path = PROFILE_PHOTOS_DIRECTORY / path.name
-        return str(path) if path.is_file() else None
 
     def update_profile_display(name: str, photo_path: str | None) -> None:
         initial = name[:1].upper() or "?"
@@ -2982,6 +2995,15 @@ def create_app(page: ft.Page) -> None:
                 data_tools_file_picker,
                 palette,
                 panel,
+                read_only=demo_mode,
+            )
+        elif key == "responsaveis":
+            content = build_responsaveis_view(
+                page,
+                current_responsaveis_controller(),
+                palette,
+                panel,
+                current_user_id=current_user_id,
                 read_only=demo_mode,
             )
         elif key == "settings":

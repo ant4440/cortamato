@@ -188,6 +188,14 @@ SOURCE C:/Users/AEPBS/Downloads/cortamato-main/SQL/migrate_apuramentos.sql;
 
 Esta migração não apaga dados existentes.
 
+### 6.2 Classificações por escalão
+
+A tabela `classificacao` passou a exigir um escalão. Para atualizar uma base de dados existente (elimina as classificações gerais, sem escalão):
+
+```sql
+SOURCE SQL/migrate_classificacoes_escalao.sql;
+```
+
 ## 7. Utilização da aplicação
 
 ### 7.1 Início de sessão
@@ -280,7 +288,7 @@ Um dorsal fica associado a uma inscrição. O número deve ser positivo e não p
 Permite:
 
 - associar uma inscrição a uma prova;
-- selecionar um escalão ou classificação geral;
+- selecionar um escalão (obrigatório);
 - indicar a posição.
 
 ### 7.8 Escalões e apuramentos

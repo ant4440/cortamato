@@ -37,7 +37,7 @@ class Classificacao:
     id: int
     inscricao_id: int
     prova_id: int
-    escalao_id: int | None
+    escalao_id: int
     posicao: int
     nome_aluno: str
     numeroprocesso: int
@@ -125,12 +125,12 @@ def listar_classificacoes() -> list[Classificacao]:
         SELECT c.id, c.inscricao_id, c.prova_id, c.escalao_id, c.posicao,
                a.nome, a.numeroprocesso,
                CONCAT(p.escola, ' · ', DATE_FORMAT(p.data, '%d/%m/%Y')),
-               COALESCE(e.designacao, 'Geral')
+               e.designacao
         FROM classificacao AS c
         JOIN inscricao AS i ON i.id = c.inscricao_id
         JOIN aluno AS a ON a.numeroprocesso = i.numeroprocesso
         JOIN prova AS p ON p.idprova = c.prova_id
-        LEFT JOIN escalao AS e ON e.id = c.escalao_id
+        JOIN escalao AS e ON e.id = c.escalao_id
         ORDER BY p.data DESC, e.designacao, c.posicao
         """,
         (),
@@ -408,7 +408,7 @@ def eliminar_dorsais(ids: list[int]) -> None:
 def criar_classificacao(
     inscricao_id: int,
     prova_id: int,
-    escalao_id: int | None,
+    escalao_id: int,
     posicao: int,
 ) -> None:
     _validar_classificacao(inscricao_id, prova_id, escalao_id, posicao)
@@ -432,7 +432,7 @@ def atualizar_classificacao(
     idclassificacao: int,
     inscricao_id: int,
     prova_id: int,
-    escalao_id: int | None,
+    escalao_id: int,
     posicao: int,
 ) -> None:
     _validar_id(idclassificacao, "A classificação")
@@ -703,13 +703,12 @@ def _validar_numero_dorsal(numero: int) -> None:
 def _validar_classificacao(
     inscricao_id: int,
     prova_id: int,
-    escalao_id: int | None,
+    escalao_id: int,
     posicao: int,
 ) -> None:
     _validar_id(inscricao_id, "A inscrição")
     _validar_id(prova_id, "A prova")
-    if escalao_id is not None:
-        _validar_id(escalao_id, "O escalão")
+    _validar_id(escalao_id, "O escalão")
     if not isinstance(posicao, int) or isinstance(posicao, bool) or posicao <= 0:
         raise ValueError("A posição deve ser um número positivo.")
 
@@ -717,7 +716,7 @@ def _validar_classificacao(
 def _validar_relacoes_classificacao(
     inscricao_id: int,
     prova_id: int,
-    escalao_id: int | None,
+    escalao_id: int,
     excluding_id: int | None,
 ) -> None:
     rows = _fetch_all(
@@ -734,23 +733,20 @@ def _validar_relacoes_classificacao(
         raise ValueError("Selecione uma inscrição existente.")
     if int(rows[0][0]) != prova_id:
         raise ValueError("A inscrição tem de pertencer à prova selecionada.")
-    if escalao_id is not None and (
-        rows[0][1] is None or int(rows[0][1]) != prova_id
-    ):
+    if rows[0][1] is None or int(rows[0][1]) != prova_id:
         raise ValueError("O escalão tem de pertencer à prova selecionada.")
-    if escalao_id is None:
-        duplicate = _fetch_all(
-            """
-            SELECT id
-            FROM classificacao
-            WHERE inscricao_id = %s AND prova_id = %s AND escalao_id IS NULL
-              AND (%s IS NULL OR id <> %s)
-            """,
-            (inscricao_id, prova_id, excluding_id, excluding_id),
-            "Unable to validate general classification",
-        )
-        if duplicate:
-            raise ValueError("Esta inscrição já tem uma classificação geral.")
+    duplicate = _fetch_all(
+        """
+        SELECT id
+        FROM classificacao
+        WHERE inscricao_id = %s AND escalao_id = %s
+          AND (%s IS NULL OR id <> %s)
+        """,
+        (inscricao_id, escalao_id, excluding_id, excluding_id),
+        "Unable to validate classification",
+    )
+    if duplicate:
+        raise ValueError("Esta inscrição já tem uma classificação neste escalão.")
 
 
 def _validar_escalao(
